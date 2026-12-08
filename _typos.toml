@@ -7,7 +7,8 @@ extend-exclude = [
   "grafana/",
   "screenshots/",
   "*.lock",
-  "crates/bw-decode/src/fastpair/models.rs", # generated: product names from the registry
+  "crates/bw-decode/src/fastpair/models.rs",   # generated: product names from the registry
+  "crates/bw-decode/src/lorawan/operators.rs", # generated: operator names as registered
   "README.md",
   "CREDITS.md",
   "SPEC.md",

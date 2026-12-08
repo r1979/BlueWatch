@@ -29,4 +29,8 @@ doc-valid-idents = [
   "BodyWorn",
   "AirDrop",
   "AirPods",
+  "LoRa",
+  "DevAddr",
+  "NetID",
+  "NwkID",
 ]

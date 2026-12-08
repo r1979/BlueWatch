@@ -576,6 +576,63 @@ def export_fastpair(root: Path, rng: random.Random) -> list[dict]:
     return rows
 
 
+def export_lorawan(rng: random.Random) -> list[dict]:
+    """Frame parsing, operator lookup and OperatorWatch sequences (time passed in)."""
+    import dataclasses
+    from bluewatch import lorawan as lw
+    rb = lambda n: bytes(rng.getrandbits(8) for _ in range(n))  # noqa: E731
+    rows = []
+    ops = lw.OPERATORS
+
+    def addr_in(op):
+        span = 32 - op.bits
+        return (op.prefix & ~((1 << span) - 1) & 0xFFFFFFFF) | rng.getrandbits(span) if span else op.prefix
+
+    def frame(addr, mtype=None, fopts=None, n=None):
+        mtype = rng.choice([2, 3, 4, 5]) if mtype is None else mtype
+        fopts = rng.randint(0, 3) if fopts is None else fopts
+        body = bytes([mtype << 5]) + addr.to_bytes(4, "little") + bytes([rng.getrandbits(4) << 4 | fopts]) + rb(2)
+        body += rb(fopts) + rb(rng.randint(0, 6)) + rb(4)
+        return body if n is None else (body + rb(n))[:n]
+
+    def enc(f):
+        return None if f is None else dataclasses.asdict(f)
+
+    addrs = [addr_in(rng.choice(ops)) for _ in range(300)] + [rng.getrandbits(32) for _ in range(300)]
+    addrs += [0, 0xFFFFFFFF, 0xFE000000, 0xFF000000, 0x7FFFFFFF]
+    for a in addrs:
+        op = lw.operator_for(a)
+        rows.append({"fn": "operator_for", "input": {"addr": a},
+                     "output": None if op is None else dataclasses.asdict(op)})
+        rows.append({"fn": "devaddr_type", "input": {"addr": a}, "output": lw.devaddr_type(a)})
+    for _ in range(800):
+        raw = rng.choice([
+            frame(addr_in(rng.choice(ops))),
+            frame(rng.getrandbits(32)),
+            frame(addr_in(rng.choice(ops)), mtype=rng.randint(0, 7)),
+            frame(addr_in(rng.choice(ops)), fopts=rng.randint(0, 15), n=rng.randint(8, 20)),
+            bytes([rng.getrandbits(8)]) + rb(rng.randint(0, 20)),
+        ])
+        rows.append({"fn": "parse", "input": {"raw": raw.hex()}, "output": enc(lw.parse(raw))})
+
+    for _ in range(60):
+        watch = lw.OperatorWatch()
+        pool = [rng.choice(ops) for _ in range(rng.randint(1, 3))]
+        devs = [addr_in(rng.choice(pool)) for _ in range(rng.randint(1, 5))]
+        now = rng.choice([0.0, 30.0, 1.7e9]) + rng.uniform(0, 100)
+        steps = []
+        for _ in range(rng.randint(5, 40)):
+            now += rng.choice([0.5, 10.0, 59.9, 60.0, 61.0, 600.0, 3599.0, 3600.0, 3601.0, rng.uniform(0, 4000)])
+            raw = frame(rng.choice(devs), mtype=rng.choice([2, 3, 3, 4, 5, 5])) if rng.random() < 0.9 else rb(10)
+            rssi = rng.choice([None, rng.randint(-130, -20), rng.uniform(-130, -20), -70.5, -71.5, True])
+            hit = watch.feed(raw, rssi=rssi, now=now)
+            steps.append({"raw": raw.hex(), "rssi": to_json(rssi), "now": to_json(now),
+                          "hit": None if hit is None else to_json(dataclasses.asdict(hit))})
+        rows.append({"fn": "OperatorWatch.feed", "input": {"steps": [{k: v for k, v in st.items() if k != "hit"} for st in steps]},
+                     "output": [st["hit"] for st in steps]})
+    return rows
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -590,6 +647,7 @@ def main() -> int:
     write(out, "advdecode", export_advdecode(advdecode, (pkg / "advdecode.py").read_text(), random.Random(SEED + 1)))
     write(out, "classifier", export_classifier(classifier, (pkg / "classifier.py").read_text(), random.Random(SEED + 2)))
     write(out, "fastpair", export_fastpair(root, random.Random(SEED + 3)))
+    write(out, "lorawan", export_lorawan(random.Random(SEED + 4)))
     return 0
 
 

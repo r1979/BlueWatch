@@ -9,6 +9,7 @@ pub mod adv;
 mod bytes;
 pub mod classify;
 pub mod fastpair;
+pub mod lorawan;
 mod py;
 pub mod rpa;
 mod sensor;

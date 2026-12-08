@@ -34,6 +34,7 @@ fn every_fixture_has_fn_input_output() {
         ("advdecode.jsonl", 500),
         ("classifier.jsonl", 2500),
         ("fastpair.jsonl", 1500),
+        ("lorawan.jsonl", 1500),
     ] {
         let rows = load(file);
         assert!(rows.len() >= min_cases, "{file}: {} cases", rows.len());
@@ -462,5 +463,82 @@ mod fastpair_parity {
             *checked.entry(fname.to_owned()).or_default() += 1;
         }
         assert_eq!(checked.len(), 7, "{checked:?}");
+    }
+}
+
+mod lorawan_parity {
+    use super::load;
+    use bw_decode::lorawan::{Hit, OperatorWatch, devaddr_type, operator_for, parse};
+    use serde_json::{Value, json};
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// A number, a `{"$float"}`, `true`/`false` (Python bools are ints) or null.
+    fn number(v: &Value) -> Option<f64> {
+        match v {
+            Value::Bool(b) => Some(f64::from(u8::from(*b))),
+            Value::Object(m) => m["$float"].as_str().unwrap().parse().ok(),
+            other => other.as_f64(),
+        }
+    }
+
+    fn hit_json(h: Option<Hit>) -> Value {
+        h.map_or(Value::Null, |h| {
+            json!({
+                "key": h.key, "name": h.name, "netid": h.netid, "rssi": h.rssi,
+                "state": {
+                    "netid": h.state.netid, "operator": h.state.operator,
+                    "devaddr_type": h.state.devaddr_type,
+                    "devices_last_hour": h.state.devices_last_hour,
+                    "certainty": h.state.certainty,
+                },
+            })
+        })
+    }
+
+    #[test]
+    fn every_lorawan_case_matches_python() {
+        let rows = load("lorawan.jsonl");
+        let mut checked = std::collections::BTreeMap::<String, usize>::new();
+        for row in &rows {
+            let input = &row["input"];
+            let fname = row["fn"].as_str().unwrap();
+            let addr = || u32::try_from(input["addr"].as_u64().unwrap()).unwrap();
+            let got = match fname {
+                "devaddr_type" => json!(devaddr_type(addr())),
+                "operator_for" => operator_for(addr()).map_or(Value::Null, |op| {
+                    json!({"netid": op.netid, "name": op.name, "prefix": op.prefix, "bits": op.bits})
+                }),
+                "parse" => parse(&hex(input["raw"].as_str().unwrap())).map_or(Value::Null, |f| {
+                    json!({"devaddr": f.devaddr, "uplink": f.uplink, "fcnt": f.fcnt})
+                }),
+                "OperatorWatch.feed" => {
+                    let mut watch = OperatorWatch::new();
+                    Value::Array(
+                        input["steps"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|st| {
+                                hit_json(watch.feed(
+                                    &hex(st["raw"].as_str().unwrap()),
+                                    number(&st["rssi"]),
+                                    number(&st["now"]).unwrap(),
+                                ))
+                            })
+                            .collect(),
+                    )
+                }
+                other => panic!("unknown lorawan fixture fn {other}"),
+            };
+            assert_eq!(got, row["output"], "{fname} input: {input}");
+            *checked.entry(fname.to_owned()).or_default() += 1;
+        }
+        assert_eq!(checked.len(), 4, "{checked:?}");
     }
 }

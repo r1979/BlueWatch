@@ -35,6 +35,7 @@ Baseline: BlueWatch 2.1.0 (`dfb225d`), Python.
 |---|---|---|
 | D1 | **Mobile (v3.1) is kept** | 013 |
 | D2 | **Anchoring = RFC 3161 TSA + Sigstore Rekor public log**, no self-hosted witness (§8.7) | 014 |
+| D3 | `OperatorWatch.feed` raises on a NaN or infinite RSSI (`int(round(x))`) | `lorawan.py` | hit reported without RSSI |
 | D3 | **Evidence mode is built unconditionally**; the project has the mandate | 015 |
 | D4 | Nightly tooling depth (loom, mutation testing, iai, ZAP): **open**, kept until decided | — |
 | D5 | **No fork-detection claim.** Rekor stays as a public, independent existence anchor; entries remain unlinkable | 018 |
