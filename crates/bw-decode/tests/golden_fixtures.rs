@@ -7,6 +7,7 @@
 
 // Integration tests link every dependency of the crate; mark the ones this file does not use.
 use aes as _;
+use bw_model as _;
 use proptest as _;
 use thiserror as _;
 
@@ -97,5 +98,71 @@ mod rpa_parity {
             checked += 1;
         }
         assert!(checked >= 300);
+    }
+}
+
+mod advdecode_parity {
+    use super::load;
+    use bw_decode::adv::{Advert, decode_adv_state};
+    use serde_json::Value;
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn every_advdecode_case_matches_python() {
+        let rows = load("advdecode.jsonl");
+        let mut decoded = 0;
+        for row in &rows {
+            let input = &row["input"];
+            let mfg: Vec<(u16, Vec<u8>)> = input["manufacturer_data"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .map(|(k, v)| {
+                            (
+                                u16::from_str_radix(&k[2..], 16).unwrap(),
+                                hex(v.as_str().unwrap()),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let svc: Vec<(String, Vec<u8>)> = input["service_data"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .map(|(k, v)| (k.clone(), hex(v.as_str().unwrap())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let uuids: Vec<String> = input["service_uuids"]
+                .as_array()
+                .map(|a| a.iter().map(|u| u.as_str().unwrap().to_owned()).collect())
+                .unwrap_or_default();
+            let adv = Advert {
+                manufacturer_data: &mfg,
+                service_data: &svc,
+                service_uuids: &uuids,
+                name: input["name"].as_str(),
+            };
+            let blocks = decode_adv_state(&adv);
+            let got = if blocks.is_empty() {
+                Value::Null
+            } else {
+                serde_json::to_value(&blocks).unwrap()
+            };
+            assert_eq!(got, row["output"], "input: {input}");
+            decoded += usize::from(!blocks.is_empty());
+        }
+        assert!(
+            rows.len() >= 600 && decoded >= 300,
+            "{} cases, {decoded} decoded",
+            rows.len()
+        );
     }
 }

@@ -19,4 +19,10 @@ doc-valid-idents = [
   "..",
   "Leptos",
   "Tauri",
+  "BTHome",
+  "HomeKit",
+  "SmartTag",
+  "MiBeacon",
+  "SwitchBot",
+  "ThermoPro",
 ]

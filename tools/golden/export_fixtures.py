@@ -145,6 +145,78 @@ def export_advdecode(adv, src: str, rng: random.Random) -> list[dict]:
                          "output": to_json(adv.decode_adv_state(mfg, svc, None, None))})
             mfg = {k: bytes(v[:2]) + rb(len(v) - 2) if len(v) > 2 else v for k, v in (mfg or {}).items()} or None
             svc = {k: bytes(v[:2]) + rb(len(v) - 2) if len(v) > 2 else v for k, v in (svc or {}).items()} or None
+    # Maker sensor formats (sensordecode.py): structured payloads with the names some need.
+    sensors = [
+        ({0x0499: bytes([5]) + rb(23)}, None, None),            # Ruuvi RAWv2
+        ({0x0499: bytes([3]) + rb(13)}, None, None),            # Ruuvi RAWv1
+        (None, {uuid16(0x181A): rb(15)}, None),                 # pvvx
+        (None, {uuid16(0x181A): rb(16)}, None),
+        (None, {uuid16(0x181A): rb(13)}, None),                 # ATC1441
+        ({0xEC88: bytes([0]) + rb(8)}, None, None),             # Govee H5074
+        ({0xEC88: bytes([0]) + rb(5)}, None, None),             # Govee H507x
+        ({0x8801: rb(9)}, None, None),                          # Govee H5179
+        ({0x0001: rb(6)}, None, "GVH5177_ABCD"),
+        ({0x0969: rb(11)}, {uuid16(0xFD3D): bytes([0x77]) + rb(2)}, None),   # SwitchBot outdoor
+        (None, {uuid16(0xFD3D): bytes([0x54]) + rb(5)}, None),  # SwitchBot meter
+        (None, {uuid16(0x0D00): bytes([0x64]) + rb(2)}, None),  # contact
+        (None, {uuid16(0xFD3D): bytes([0x73]) + rb(2)}, None),  # motion
+        ({0x0702: rb(21)}, None, "Aranet4 1A2B3"),
+        ({0x00DC: rb(3) + bytes([3]) + rb(5)}, None, None),     # Oral-B brushing
+        ({0x004C: bytes([0x02, 0x15, 0xA4, 0x95, 0xBB, 0x10]) + bytes.fromhex("c5b14b44b5121370f02d74de") + rb(5)}, None, None),  # Tilt
+    ]
+    for _ in range(12):
+        sensors.append(({rng.getrandbits(16): rb(7)}, None, rng.choice(["sps", "tps"])))   # Inkbird
+        sensors.append(({(rng.getrandbits(8) << 8) | 0xC2: rb(2)}, None, "TP357 (1A2B)"))   # ThermoPro
+        # MiBeacon: ctrl with object flag, then one object of each kind.
+        for oid, n in ((0x1004, 2), (0x1006, 2), (0x100D, 4), (0x100A, 1), (0x1007, 3), (0x1008, 1), (0x1009, 2), (0x1010, 2)):
+            body = bytes([0x40, 0x00]) + rb(3) + oid.to_bytes(2, "little") + bytes([n]) + rb(n)
+            sensors.append((None, {uuid16(0xFE95): body}, None))
+        # Qingping: 8 header bytes then TLVs.
+        for t, n in ((0x01, 4), (0x02, 1), (0x07, 2), (0x12, 4), (0x13, 2)):
+            sensors.append((None, {uuid16(0xFDCD): rb(8) + bytes([t, n]) + rb(n)}, None))
+    # Plausible readings, so the range checks pass and the formatting paths run.
+    import struct
+    def ri(a, b):
+        return rng.randint(a, b)
+    def packed(t10, h10):  # Govee 24-bit: temp*10*1000 + hum*10, sign in bit 23
+        v = abs(t10) * 1000 + h10
+        return (v | (0x800000 if t10 < 0 else 0)).to_bytes(3, "big")
+    for _ in range(25):
+        sensors += [
+            ({0x0499: bytes([5]) + struct.pack(">hHHhhhHBH", ri(-8000, 8000), ri(0, 40000), ri(0, 65534),
+                                                  0, 0, 0, ri(0, 65535), ri(0, 255), 0) + rb(6)}, None, None),
+            ({0x0499: bytes([3, ri(0, 200), ri(0, 60) | rng.choice([0, 0x80]), ri(0, 99)]) + rb(10)}, None, None),
+            (None, {uuid16(0x181A): rb(6) + struct.pack("<hHHB", ri(-2000, 4000), ri(0, 10000), ri(2000, 3300), ri(0, 100)) + rb(rng.choice([2, 3]))}, None),
+            (None, {uuid16(0x181A): rb(6) + struct.pack(">h", ri(-200, 400)) + bytes([ri(0, 100), ri(0, 100)]) + struct.pack(">H", ri(2000, 3300)) + rb(1)}, None),
+            ({0xEC88: bytes([0]) + struct.pack("<hH", ri(-2000, 4000), ri(0, 10000)) + bytes([ri(0, 100)]) + rb(3)}, None, None),
+            ({0xEC88: bytes([0]) + packed(ri(-200, 500), ri(0, 999)) + bytes([ri(0, 255)]) + rb(rng.choice([1, 2]))}, None, None),
+            ({0x8801: rb(4) + struct.pack("<hH", ri(-2000, 4000), ri(0, 10000)) + bytes([ri(0, 100)])}, None, None),
+            ({0x0001: rb(2) + packed(ri(-200, 500), ri(0, 999)) + bytes([ri(0, 255)])}, None, rng.choice(["GVH5101_1A2B", "Govee_H5177_X"])),
+            ({0x0969: rb(8) + bytes([ri(0, 15), ri(0, 60) | rng.choice([0, 0x80]), ri(0, 100)])}, {uuid16(0xFD3D): bytes([rng.choice([0x77, 0x34]), 0, ri(0, 100)])}, None),
+            (None, {uuid16(0xFD3D): bytes([rng.choice([0x54, 0x69]), 0, ri(0, 100), ri(0, 15), ri(0, 60) | rng.choice([0, 0x80]), ri(0, 100)])}, None),
+            ({0x0702: rb(8) + struct.pack("<HHHBBBHH", ri(0, 12000), ri(0, 900), ri(9000, 11000), ri(0, 100), ri(0, 100), ri(0, 4), ri(60, 600), ri(0, 600))}, None, "Aranet4 1A2B3"),
+            ({(ri(0, 255) << 8) | 0xC2: bytes([ri(0, 2), ri(0, 100)])}, None, rng.choice(["TP357 (1A2B)", "TP393S", "TP359"])),
+            ({ri(-6000, 10000) & 0xFFFF: struct.pack("<H", ri(0, 10000)) + rb(3) + bytes([ri(0, 100)]) + rb(1)}, None, rng.choice(["sps", "tps"])),
+            ({0x004C: bytes([0x02, 0x15, 0xA4, 0x95, 0xBB, rng.choice([0x10, 0x20, 0x80, 0x90])]) + bytes.fromhex("c5b14b44b5121370f02d74de") + struct.pack(">HH", ri(32, 90), rng.choice([ri(990, 1100), ri(9900, 11000)])) + rb(1)}, None, None),
+            ({0x00DC: rb(3) + bytes([rng.choice([1, 2, 3, 4, 9, 115, 7])]) + rb(1) + bytes([ri(0, 9), ri(0, 59)]) + rb(2)}, None, None),
+        ]
+    for _ in range(6):
+        for frame in (0x40, 0x41):
+            for n in (21, 22, 33, 34, 20):
+                sensors.append((None, {uuid16(0xFEAA): bytes([frame]) + rb(n - 1)}, None))   # Find Hub
+        for state in range(8):
+            sensors.append((None, {uuid16(0xFD5A): bytes([0x10 | state]) + rb(rng.choice([12, 15]))}, None))  # SmartTag
+    # Range edges and rounding ties.
+    for t in (-6000, -6001, 10000, 10001, 2225, 2235, -5):
+        sensors.append(({0xEC88: bytes([0]) + struct.pack("<hH", t, 5050) + bytes([50]) + rb(3)}, None, None))
+    for mfg, svc, nm in sensors:
+        for _ in range(4):
+            rows.append({"fn": "decode_adv_state",
+                         "input": {"manufacturer_data": enc_mfg(mfg), "service_data": enc_svc(svc),
+                                   "service_uuids": None, "name": nm},
+                         "output": to_json(adv.decode_adv_state(mfg, svc, None, nm))})
+            mfg = {k: bytes(v[:1]) + rb(len(v) - 1) if len(v) > 1 else v for k, v in (mfg or {}).items()} or None
+            svc = {k: bytes(v[:7]) + rb(len(v) - 7) if len(v) > 7 else v for k, v in (svc or {}).items()} or None
     for w in words[:200]:
         rows.append({"fn": "decode_adv_state",
                      "input": {"manufacturer_data": None, "service_data": None, "service_uuids": None, "name": w},

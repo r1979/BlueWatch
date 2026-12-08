@@ -5,7 +5,10 @@
 //! radio input, so indexing and unchecked arithmetic are denied crate-wide.
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
+pub mod adv;
+mod bytes;
 pub mod rpa;
+mod sensor;
 
 // Dev-dependencies used only by the integration tests; silences `unused_crate_dependencies`
 // for the unit-test build of this crate.

@@ -113,6 +113,7 @@ name = "bw-decode"
 version = "3.0.0-alpha.0"
 dependencies = [
  "aes",
+ "bw-model",
  "proptest",
  "serde_json",
  "thiserror",
@@ -135,6 +136,7 @@ name = "bw-model"
 version = "3.0.0-alpha.0"
 dependencies = [
  "proptest",
+ "serde",
 ]
 
 [[package]]

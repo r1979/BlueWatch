@@ -14,10 +14,18 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 bw-decode = { path = "../crates/bw-decode" }
+arbitrary = { version = "1", features = ["derive"] }
 
 [[bin]]
 name = "rpa_parse"
 path = "fuzz_targets/rpa_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "adv_decode"
+path = "fuzz_targets/adv_decode.rs"
 test = false
 doc = false
 bench = false
