@@ -1,6 +1,17 @@
 # Spelling check for the Rust port (plan §12.1). The Python 2.1 tree is frozen and excluded.
 [files]
-extend-exclude = ["bluewatch/", "tests/", "tools/*.py", "grafana/", "screenshots/", "*.lock", "README.md", "CREDITS.md", "SPEC.md", "THIRD_PARTY_*"]
+extend-exclude = [
+  "bluewatch/",
+  "tests/",
+  "tools/*.py",
+  "grafana/",
+  "screenshots/",
+  "*.lock",
+  "README.md",
+  "CREDITS.md",
+  "SPEC.md",
+  "THIRD_PARTY_*",
+]
 
 [default.extend-words]
 # Domain terms

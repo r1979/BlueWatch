@@ -6,4 +6,17 @@ allow-print-in-tests = true
 allow-dbg-in-tests = true
 
 # Proper names used in docs that are not code identifiers.
-doc-valid-idents = ["WebAuthn", "OpenPGP", "MeshCore", "Meshtastic", "LoRaWAN", "SQLCipher", "SQLite", "BlueZ", "WiGLE", "..", "Leptos", "Tauri"]
+doc-valid-idents = [
+  "WebAuthn",
+  "OpenPGP",
+  "MeshCore",
+  "Meshtastic",
+  "LoRaWAN",
+  "SQLCipher",
+  "SQLite",
+  "BlueZ",
+  "WiGLE",
+  "..",
+  "Leptos",
+  "Tauri",
+]

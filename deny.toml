@@ -9,7 +9,17 @@ yanked = "deny"
 [licenses]
 version = 2
 confidence-threshold = 0.93
-allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "CC0-1.0"]
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+  "CC0-1.0",
+]
 # GPL-3.0 is allowed only for crates reached through the `meshtastic` feature (plan §2.8).
 # Add each such crate as an explicit exception when bw-mesh gains it (P3), never globally.
 exceptions = []
