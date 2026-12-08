@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "bins/*"]
+# Throwaway P0 spike prototypes; not part of the product or the PR gate.
+exclude = ["spikes/*"]
 
 [workspace.package]
 version = "3.0.0-alpha.0"

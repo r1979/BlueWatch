@@ -40,3 +40,5 @@ DEVELOPER.md
 /target/
 **/*.profraw
 lcov.info
+spikes/*/target/
+spikes/*/dist/

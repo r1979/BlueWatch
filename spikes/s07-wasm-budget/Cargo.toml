@@ -1,0 +1,20 @@
+[package]
+name = "s07-wasm-budget"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Throwaway P0 spike (docs/p0/s07.md): measures the wasm size of a Leptos CSR dashboard.
+[workspace]
+
+[dependencies]
+leptos = { version = "=0.8.23", features = ["csr"] }
+leptos_router = "=0.8.17"
+console_error_panic_hook = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

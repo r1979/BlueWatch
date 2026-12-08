@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "s07-wasm-budget",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8087", "--directory", "spikes/s07-wasm-budget/dist"],
+      "port": 8087
+    }
+  ]
+}
