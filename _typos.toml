@@ -19,3 +19,4 @@ extend-exclude = [
 # Domain terms
 hci = "hci"
 flor = "flor" # rtl_433 "Nice-Flor-s" remote
+TAK = "TAK"   # Team Awareness Kit, a Meshtastic device role

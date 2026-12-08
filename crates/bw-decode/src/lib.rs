@@ -10,6 +10,8 @@ mod bytes;
 pub mod classify;
 pub mod fastpair;
 pub mod lorawan;
+pub mod mesh;
+mod printable;
 mod py;
 pub mod rpa;
 mod sensor;

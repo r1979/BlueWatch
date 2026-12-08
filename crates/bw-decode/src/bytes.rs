@@ -57,6 +57,17 @@ pub(crate) fn hex_upper(p: &[u8]) -> String {
     s
 }
 
+/// Lowercase hex (`bytes.hex()`).
+pub(crate) fn hex_lower(p: &[u8]) -> String {
+    use core::fmt::Write as _;
+    let mut s = String::with_capacity(p.len().saturating_mul(2));
+    for b in p {
+        // Writing to a String cannot fail.
+        let _ok = write!(s, "{b:02x}").is_ok();
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

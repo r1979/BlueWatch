@@ -8,6 +8,9 @@
 // Integration tests link every dependency of the crate; mark the ones this file does not use.
 use aes as _;
 use bw_model as _;
+use ctr as _;
+use ed25519_dalek as _;
+use hmac as _;
 use proptest as _;
 use regex as _;
 use sha2 as _;
@@ -35,6 +38,7 @@ fn every_fixture_has_fn_input_output() {
         ("classifier.jsonl", 2500),
         ("fastpair.jsonl", 1500),
         ("lorawan.jsonl", 1500),
+        ("mesh.jsonl", 2500),
     ] {
         let rows = load(file);
         assert!(rows.len() >= min_cases, "{file}: {} cases", rows.len());
@@ -540,5 +544,122 @@ mod lorawan_parity {
             *checked.entry(fname.to_owned()).or_default() += 1;
         }
         assert_eq!(checked.len(), 4, "{checked:?}");
+    }
+}
+
+mod mesh_parity {
+    use super::load;
+    use bw_decode::mesh::{
+        MeshCoreDecoder, MeshtasticDecoder, clean, decode_lora_aprs, meshcore_advert,
+        meshcore_flood_path, split_meshcore_text,
+    };
+    use bw_model::{MeshMessage, MeshNode, MeshPacketKey};
+    use serde_json::{Value, json};
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn number(v: &Value) -> Option<f64> {
+        match v {
+            Value::Object(m) => m["$float"].as_str().unwrap().parse().ok(),
+            other => other.as_f64(),
+        }
+    }
+
+    /// Every number (and `{"$float"}`) as an `f64`, so Python ints and floats compare with
+    /// Rust's `f64` fields by value.
+    fn norm(v: &Value) -> Value {
+        match v {
+            Value::Number(n) => json!(n.as_f64().unwrap()),
+            Value::Object(m) if m.contains_key("$float") => json!(number(v).unwrap()),
+            Value::Object(m) => {
+                Value::Object(m.iter().map(|(k, v)| (k.clone(), norm(v))).collect())
+            }
+            Value::Array(a) => Value::Array(a.iter().map(norm).collect()),
+            other => other.clone(),
+        }
+    }
+
+    fn msg_json(m: Option<MeshMessage>) -> Value {
+        m.map_or(Value::Null, |m| serde_json::to_value(m).unwrap())
+    }
+
+    fn node_json(n: Option<MeshNode>) -> Value {
+        n.map_or(Value::Null, |n| {
+            let packet = match n.packet {
+                MeshPacketKey::Meshtastic { sender, id } => json!([sender, id]),
+                MeshPacketKey::Meshcore(b) => {
+                    json!({"$bytes": b.iter().fold(String::new(), |acc, x| acc + &format!("{x:02x}"))})
+                }
+            };
+            let mut v = serde_json::to_value(n).unwrap();
+            v["packet"] = packet;
+            v
+        })
+    }
+
+    fn strs(v: &Value) -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s.as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn every_mesh_case_matches_python() {
+        let rows = load("mesh.jsonl");
+        let mut checked = std::collections::BTreeMap::<String, usize>::new();
+        for row in &rows {
+            let input = &row["input"];
+            let fname = row["fn"].as_str().unwrap();
+            let raw = || hex(input["raw"].as_str().unwrap());
+            let got = match fname {
+                "clean" => json!(clean(input["text"].as_str().unwrap())),
+                "split_meshcore_text" => {
+                    let (name, body) = split_meshcore_text(input["text"].as_str().unwrap());
+                    json!([name, body])
+                }
+                "meshcore_advert" => node_json(meshcore_advert(&raw())),
+                "meshcore_flood_path" => json!(meshcore_flood_path(&raw())),
+                "decode_lora_aprs" => msg_json(decode_lora_aprs(&raw(), None, None)),
+                "MeshtasticDecoder" => {
+                    let mut d = MeshtasticDecoder::new(&strs(&input["extra"]));
+                    let steps = input["steps"].as_array().unwrap();
+                    Value::Array(
+                        steps
+                            .iter()
+                            .map(|st| {
+                                let raw = hex(st["raw"].as_str().unwrap());
+                                let node = node_json(d.node(&raw));
+                                let dec = d.decode(&raw, number(&st["rssi"]), number(&st["snr"]));
+                                json!({"decode": msg_json(dec), "node": node})
+                            })
+                            .collect(),
+                    )
+                }
+                "MeshCoreDecoder" => {
+                    let mut d = MeshCoreDecoder::new(&strs(&input["hashtags"]));
+                    let steps = input["steps"].as_array().unwrap();
+                    Value::Array(
+                        steps
+                            .iter()
+                            .map(|st| {
+                                let raw = hex(st["raw"].as_str().unwrap());
+                                msg_json(d.decode(&raw, number(&st["rssi"]), number(&st["snr"])))
+                            })
+                            .collect(),
+                    )
+                }
+                other => panic!("unknown mesh fixture fn {other}"),
+            };
+            assert_eq!(norm(&got), norm(&row["output"]), "{fname} input: {input}");
+            *checked.entry(fname.to_owned()).or_default() += 1;
+        }
+        assert_eq!(checked.len(), 7, "{checked:?}");
     }
 }

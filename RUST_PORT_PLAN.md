@@ -35,7 +35,6 @@ Baseline: BlueWatch 2.1.0 (`dfb225d`), Python.
 |---|---|---|
 | D1 | **Mobile (v3.1) is kept** | 013 |
 | D2 | **Anchoring = RFC 3161 TSA + Sigstore Rekor public log**, no self-hosted witness (§8.7) | 014 |
-| D3 | `OperatorWatch.feed` raises on a NaN or infinite RSSI (`int(round(x))`) | `lorawan.py` | hit reported without RSSI |
 | D3 | **Evidence mode is built unconditionally**; the project has the mandate | 015 |
 | D4 | Nightly tooling depth (loom, mutation testing, iai, ZAP): **open**, kept until decided | — |
 | D5 | **No fork-detection claim.** Rekor stays as a public, independent existence anchor; entries remain unlinkable | 018 |
@@ -639,6 +638,8 @@ Python is not patched. Parity tests exclude these explicitly.
 | M1 | watchlists with no audit, expiry or limit | watch features | §10.1 |
 | D1 | mDNS `hap-category:` scan iterates a `set`: with two conflicting categories the type depends on `PYTHONHASHSEED` | `classifier.py:classify_mdns` | first category in input order wins; no golden case has two |
 | D2 | `int(s, 16)` accepts non-ASCII decimal digits (`"٣٠٨٠"` → 0x3080) in UUID and MAC fields | `classifier.py:_short_uuid`, `is_randomized_mac` | ASCII hex only |
+| D3 | `OperatorWatch.feed` raises on a NaN or infinite RSSI (`int(round(x))`) | `lorawan.py` | hit reported without RSSI |
+| D4 | a protobuf length-delimited field read as a varint (`bytes(n)` on an int) makes a name of `n` NUL bytes, and raises `MemoryError`/`OverflowError` out of the decoder for a large `n` | `lorasniff.py:MeshtasticDecoder` | the field counts as empty |
 
 ---
 

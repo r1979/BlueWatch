@@ -51,3 +51,10 @@ path = "fuzz_targets/lorawan.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mesh"
+path = "fuzz_targets/mesh.rs"
+test = false
+doc = false
+bench = false

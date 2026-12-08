@@ -11,6 +11,29 @@ pub(crate) fn strip(s: &str) -> &str {
     s.trim_matches(is_space)
 }
 
+/// `str.isprintable` for one character.
+pub(crate) fn is_printable(c: char) -> bool {
+    let cp = u32::from(c);
+    crate::printable::PRINTABLE
+        .binary_search_by(|&(lo, hi)| {
+            if hi < cp {
+                core::cmp::Ordering::Less
+            } else if lo > cp {
+                core::cmp::Ordering::Greater
+            } else {
+                core::cmp::Ordering::Equal
+            }
+        })
+        .is_ok()
+}
+
+/// `s[:n]` on a `str`: the first `n` characters.
+pub(crate) fn take_chars(s: &str, n: usize) -> &str {
+    s.char_indices()
+        .nth(n)
+        .map_or(s, |(i, _)| s.get(..i).unwrap_or(s))
+}
+
 /// `int(s, 16)`, or `None` where Python raises or the value does not fit an `i128` (callers
 /// range-check, and Python's range checks reject such values too). Accepts surrounding
 /// whitespace, a sign, a `0x` prefix and single underscores between digits.

@@ -633,6 +633,255 @@ def export_lorawan(rng: random.Random) -> list[dict]:
     return rows
 
 
+def export_mesh(rng: random.Random) -> list[dict]:
+    """Meshtastic/MeshCore/LoRa APRS decoders (`lorasniff.py`) on frames built with the public
+    keys, mutated, and random. Name fields never hold a large varint (plan §11 D4)."""
+    import dataclasses
+    import hashlib
+    import hmac
+    import struct
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from bluewatch import lorasniff as ls
+    from bluewatch import meshlog
+    rb = lambda n: bytes(rng.getrandbits(8) for _ in range(n))  # noqa: E731
+    rows = []
+
+    def msg(m):
+        if m is None:
+            return None
+        d = dataclasses.asdict(m)
+        d.pop("received_at")
+        return to_json(d)
+
+    # --- text pieces ---
+    def rand_text() -> bytes:
+        pick = rng.random()
+        if pick < 0.3:
+            return rng.choice([b"hello", b"  spaced out \n", b"\x00\x01ctl\x7f", b"r\xc3\xa9sum\xc3\xa9 \xf0\x9f\x93\xa1",
+                               b"\xff\xfe bad \xc3", b"\xed\xa0\x80sur", b"x" * 600, b"\xe2\x80\x8bzw\xe2\x80\xa8",
+                               b"", b"   ", b"\n\n", b"a\x00b", b"\xc2\xa0nbsp\xc2\xa0", b"tab\there\r\n"])
+        if pick < 0.6:
+            return "".join(chr(rng.choice([rng.randint(0x20, 0x7e), rng.randint(0, 0x20), rng.randint(0x80, 0x3000),
+                                           rng.randint(0xE000, 0x10FFFF)])) for _ in range(rng.randint(0, 40))
+                           ).encode("utf-8", "surrogatepass")
+        return rb(rng.randint(0, 50))
+
+    for _ in range(500):
+        cps = [rng.choice([rng.randint(0, 0x7f), rng.randint(0x80, 0x2fff), rng.randint(0x3000, 0xd7ff),
+                           rng.randint(0xe000, 0x10ffff)]) for _ in range(rng.randint(0, 30))]
+        text = "".join(map(chr, cps))
+        rows.append({"fn": "clean", "input": {"text": text}, "output": meshlog._clean(text)})
+    for _ in range(200):
+        text = rand_text().decode("utf-8", "replace")
+        text = rng.choice(["", "n: ", "n" * rng.randint(30, 34) + ": ", ": ", "a:b "]) + text
+        rows.append({"fn": "split_meshcore_text", "input": {"text": text}, "output": list(meshlog.split_meshcore_text(text))})
+
+    # --- Meshtastic ---
+    def pb(fields) -> bytes:
+        out = b""
+        for num, wire, val in fields:
+            out += ls_varint(num << 3 | wire)
+            if wire == 0:
+                out += ls_varint(val)
+            elif wire == 1:
+                out += struct.pack("<Q", val)
+            elif wire == 2:
+                out += ls_varint(len(val)) + val
+            elif wire == 5:
+                out += struct.pack("<I", val)
+        return out
+
+    def ls_varint(v: int) -> bytes:
+        out = b""
+        while True:
+            b, v = v & 0x7F, v >> 7
+            out += bytes([b | (0x80 if v else 0)])
+            if not v:
+                return out
+
+    channels = [(n, k) for n in ls.MESHTASTIC_PRESET_NAMES + ("Test",) for _, k in ls.meshtastic_default_keys()]
+    channels += [(n, __import__("base64").b64decode(b)) for n, b in ls.MESHTASTIC_PUBLISHED_CHANNELS]
+
+    def name_field():
+        return rng.choice([(2, rand_text()), (2, b"Alice"), (2, b""), (0, rng.randint(0, 40))])
+
+    def data_msg(sender: int) -> bytes:
+        kind = rng.choice(["text", "text", "text", "nodeinfo", "nodeinfo", "position", "other", "junk", "weird"])
+        if kind == "text":
+            f = [(1, 0, 1), (2, 2, rand_text())]
+            if rng.random() < 0.3:
+                f.append(rng.choice([(8, 0, rng.choice([0, 1, 0x1F600])), (8, 2, rng.choice([b"", b"x"]))]))
+            return pb(f)
+        if kind == "nodeinfo":
+            uid = rng.choice([None, f"!{sender:08x}".encode(), b"!deadbeef", 7])
+            f = [] if uid is None else [(1, 0, uid) if isinstance(uid, int) else (1, 2, uid)]
+            w, v = name_field()
+            f.append((2, w, v))
+            w, v = rng.choice([(2, b"AL"), (2, b""), (2, rand_text()), (0, 3)])
+            f.append((3, w, v))
+            if rng.random() < 0.7:
+                f.append(rng.choice([(7, 0, rng.randint(0, 14)), (7, 2, b"x"), (7, 0, 2**40)]))
+            user = pb(f) if rng.random() < 0.9 else rb(rng.randint(1, 10))
+            return pb([(1, 0, 4), (2, 2, user)])
+        if kind == "position":
+            def coord(lim):
+                return rng.choice([(5, rng.randint(-lim, lim) & 0xFFFFFFFF), (5, 0), (0, rng.randint(-lim, lim) & 0xFFFFFFFF),
+                                   (0, (rng.randint(-lim, -1)) & 0xFFFFFFFFFFFFFFFF), (1, rng.randint(0, 2**32 - 1)),
+                                   (5, 0xFFFFFFFF), (2, b"x")])
+            f = []
+            for num, lim in ((1, 950_000_000), (2, 1_900_000_000)):
+                if rng.random() < 0.95:
+                    w, v = coord(lim)
+                    f.append((num, w, v))
+            return pb([(1, 0, 3), (2, 2, pb(f) if rng.random() < 0.9 else rb(5))])
+        if kind == "other":
+            return pb([(1, 0, rng.choice([0, 5, 67, 511, 512, 600])), (2, 2, rb(rng.randint(0, 10)))])
+        if kind == "weird":
+            return pb(rng.choice([[(1, 2, b"\x01")], [(1, 0, 1), (2, 0, 5)], [(2, 2, b"hi")], [(1, 0, 1)],
+                                  [(1, 1, 1), (2, 2, b"hi")], [(1, 0, 4)], [(1, 0, 1), (2, 2, b"hi"), (1, 0, 4)]]))
+        return rb(rng.randint(0, 30))
+
+    def mt_packet(sender, pid, to=None, flags=None, ch=None):
+        name, key = ch if ch is not None else rng.choice(channels)
+        to = rng.choice([0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, rng.getrandbits(32)]) if to is None else to
+        flags = rng.getrandbits(8) if flags is None else flags
+        chash = ls.meshtastic_channel_hash(name, key) if rng.random() < 0.95 else rng.getrandbits(8)
+        ct = ls._aes_ctr(key, ls.meshtastic_nonce(pid, sender), data_msg(sender))
+        return struct.pack("<IIIBBBB", to, sender, pid, flags, chash, 0, 0) + ct
+
+    for _ in range(250):
+        extra = rng.choice([(), ("Test",), ("Test", ""), ("",)])
+        dec = ls.MeshtasticDecoder(extra)
+        senders = [rng.choice([rng.getrandbits(32), 0, 0xFFFFFFFF]) if rng.random() < 0.1 else rng.getrandbits(32)
+                   for _ in range(rng.randint(1, 4))]
+        sent = []
+        steps = []
+        for _ in range(rng.randint(5, 30)):
+            r = rng.random()
+            if sent and r < 0.2:
+                raw = bytearray(rng.choice(sent))
+                if len(raw) > 12:
+                    raw[12] = rng.getrandbits(8)  # a repeater: new hop counts, same packet
+                raw = bytes(raw)
+            elif r < 0.85:
+                raw = mt_packet(rng.choice(senders), rng.getrandbits(32))
+            else:
+                raw = rb(rng.randint(0, 40))
+            rssi = rng.choice([None, -80, -95.5])
+            snr = rng.choice([None, 7.25, -3])
+            try:
+                node = dec.node(raw)
+                got = dec.decode(raw, rssi=rssi, snr=snr)
+            except (MemoryError, OverflowError):
+                continue  # plan §11 D4: 2.1 raises out of the decoder, before any state change
+            sent.append(raw)
+            steps.append({"raw": raw.hex(), "rssi": to_json(rssi), "snr": to_json(snr),
+                          "decode": msg(got), "node": to_json(node)})
+        rows.append({"fn": "MeshtasticDecoder", "input": {"extra": list(extra),
+                     "steps": [{k: st[k] for k in ("raw", "rssi", "snr")} for st in steps]},
+                     "output": [{k: st[k] for k in ("decode", "node")} for st in steps]})
+
+    # --- MeshCore ---
+    def ecb(secret, data):
+        e = Cipher(algorithms.AES(secret[:16]), modes.ECB()).encryptor()
+        return e.update(data) + e.finalize()
+
+    def mc_frame(ptype, payload, route=None, hops=None, size=None, ver=0):
+        route = rng.randint(0, 3) if route is None else route
+        hops = rng.choice([0, 0, 1, 2, 5]) if hops is None else hops
+        size = rng.choice([1, 1, 2, 3]) if size is None else size
+        out = bytes([ver << 6 | ptype << 2 | route])
+        if route in (0, 3):
+            out += rb(4)
+        return out + bytes([(size - 1) << 6 | hops]) + rb(hops * size) + payload
+
+    def grp(secret, ttype=0):
+        text = rng.choice([b"Bob: hi there", b"Alice: ", b"no sender here", b": x", b"\x01Ctl: \x02 body",
+                           b"N" * 33 + b": long", rand_text(), b"Eve: " + rand_text()])
+        plain = rb(4) + bytes([ttype << 2 | rng.randint(0, 3)]) + text + (b"\x00" + rb(3) if rng.random() < 0.3 else b"")
+        plain += b"\x00" * (-len(plain) % 16)
+        ct = ecb(secret, plain)
+        mac = hmac.new(secret.ljust(32, b"\x00"), ct, hashlib.sha256).digest()[:2]
+        if rng.random() < 0.05:
+            mac = bytes([mac[0] ^ 1, mac[1]])
+        return bytes([hashlib.sha256(secret).digest()[0]]) + mac + ct
+
+    secrets_ = [meshlog.MESHCORE_PUBLIC_KEY, ls.meshcore_hashtag_secret("#test"), ls.meshcore_hashtag_secret("#Ops"),
+                ls.meshcore_hashtag_secret("#other")]
+    for _ in range(80):
+        tags = rng.choice([(), ("test",), (" #Ops ", "", "test"), ("#test", "#test")])
+        dec = ls.MeshCoreDecoder(tags)
+        sent, steps = [], []
+        for _ in range(rng.randint(5, 25)):
+            r = rng.random()
+            if sent and r < 0.2:
+                raw = rng.choice(sent)  # heard again from a repeater
+            elif r < 0.8:
+                raw = mc_frame(5, grp(rng.choice(secrets_), ttype=rng.choice([0, 0, 0, 1])),
+                               size=rng.choice([1, 1, 2, 3, 4]), ver=rng.choice([0] * 9 + [1]))
+            elif r < 0.9:
+                raw = mc_frame(rng.randint(0, 15), rb(rng.randint(0, 40)))
+            else:
+                raw = rb(rng.randint(0, 40))
+            sent.append(raw)
+            rssi = rng.choice([None, -101, -88.5])
+            steps.append({"raw": raw.hex(), "rssi": to_json(rssi), "snr": None,
+                          "decode": msg(dec.decode(raw, rssi=rssi, snr=None))})
+        rows.append({"fn": "MeshCoreDecoder", "input": {"hashtags": list(tags),
+                     "steps": [{k: st[k] for k in ("raw", "rssi", "snr")} for st in steps]},
+                     "output": [st["decode"] for st in steps]})
+
+    def advert():
+        sk = Ed25519PrivateKey.from_private_bytes(rb(32))
+        key = sk.public_key().public_bytes_raw()
+        flags = rng.choice([rng.getrandbits(8), 0x91, 0x82, 0xF3, 0x11, 0x80, 0x04])
+        app = bytes([flags])
+        if flags & 0x10:
+            lat = rng.choice([rng.randint(-90_000_000, 90_000_000), 0, 91_000_000, 1])
+            lon = rng.choice([rng.randint(-180_000_000, 180_000_000), 0, -181_000_000])
+            app += struct.pack("<ii", lat, lon) if rng.random() < 0.9 else rb(3)
+        app += rb(2) if flags & 0x20 else b""
+        app += rb(2) if flags & 0x40 else b""
+        if flags & 0x80:
+            app += rng.choice([b"Node-1", b"", b"\xff\xfeName", b"Rep\x00junk", b"\x01\x02", b"x" * 40])
+        app = app[:32] if rng.random() < 0.9 else app
+        if rng.random() < 0.1:
+            app = b""
+        stamp = rb(4)
+        sig = sk.sign(key + stamp + app)
+        if rng.random() < 0.1:
+            sig = bytes([sig[0] ^ 1]) + sig[1:]
+        return key + stamp + sig + app
+
+    for _ in range(500):
+        r = rng.random()
+        if r < 0.75:
+            raw = mc_frame(4, advert(), size=rng.choice([1, 1, 2, 3, 4]), ver=rng.choice([0] * 9 + [2]))
+        elif r < 0.9:
+            raw = mc_frame(rng.randint(0, 15), rb(rng.randint(0, 140)))
+        else:
+            raw = rb(rng.randint(0, 20))
+        if rng.random() < 0.05:
+            raw = raw[:rng.randint(0, len(raw))]
+        rows.append({"fn": "meshcore_advert", "input": {"raw": raw.hex()}, "output": to_json(ls.meshcore_advert(raw))})
+        rows.append({"fn": "meshcore_flood_path", "input": {"raw": raw.hex()}, "output": ls.meshcore_flood_path(raw)})
+
+    # --- LoRa APRS ---
+    for _ in range(1000):
+        call = rng.choice(["N0CALL-9", "DL1ABC", "OE5XYZ-12", "", " K1ABC ", "TOOLONGCALL12", "TOOLONGCALL123",
+                           "N0 CALL", "ÀÉ-1", "ª²µº¼", "×bad", "A_B"]) if rng.random() < 0.7 else \
+            "".join(chr(rng.randint(0x20, 0xff)) for _ in range(rng.randint(0, 14)))
+        head = call + rng.choice([">APLRT1,WIDE1-1", ">APRS", ">", ">,X", ">" + "D" * 25, "", ">AB>CD"])
+        body = rng.choice(["!4903.50N/07201.75W-Test", "", "   ", ":BLN1:hi", "x" * 600, "ctl\x07\x1fend"])
+        line = (rng.choice(["", " ", "\x1c", "\xa0"]) + head + rng.choice([":", ""]) + body + rng.choice(["", "\r\n", "\x85"]))
+        raw = rng.choice([b"<\xff\x01", b"<\xff\x01", b"<\xff\x02", b""]) + line.encode("latin-1")
+        if rng.random() < 0.1:
+            raw = rb(rng.randint(0, 30))
+        rows.append({"fn": "decode_lora_aprs", "input": {"raw": raw.hex()}, "output": msg(ls.decode_lora_aprs(raw))})
+    return rows
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -648,6 +897,7 @@ def main() -> int:
     write(out, "classifier", export_classifier(classifier, (pkg / "classifier.py").read_text(), random.Random(SEED + 2)))
     write(out, "fastpair", export_fastpair(root, random.Random(SEED + 3)))
     write(out, "lorawan", export_lorawan(random.Random(SEED + 4)))
+    write(out, "mesh", export_mesh(random.Random(SEED + 5)))
     return 0
 
 

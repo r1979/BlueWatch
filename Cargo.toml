@@ -35,6 +35,9 @@ bw-app = { path = "crates/bw-app" }
 
 # External crates: versions are pinned here only; crates opt in with `workspace = true`.
 aes = "0.9"
+ctr = "0.10"
+ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
+hmac = "0.13"
 proptest = "1"
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 serde = { version = "1", features = ["derive"] }
