@@ -1,6 +1,6 @@
 # BlueWatch → Rust: port plan
 
-Status: proposal, revision 10 (**final paper revision**). Eight independent reviews are folded in (Appendix A). Maintainer decisions D1–D3 and D5–D10 are taken; D4 is open (§0.2). **Paper review is closed; open questions are P0 spikes (§14, §16).**
+Status: proposal, revision 10.1 (**final paper revision**). Nine independent reviews are folded in (Appendix A). Maintainer decisions D1–D3 and D5–D10 are taken; D4 is open (§0.2). **Paper review is closed; open questions are P0 spikes (§14, §16).**
 Baseline: BlueWatch 2.1.0 (`dfb225d`), Python.
 
 ---
@@ -289,7 +289,8 @@ States: `OFF` → `ARMING` → `ON` → `DISARMING` → `OFF`, plus `SUSPENDED`.
 |---|---|
 | Evidence dongle | passive capture (§4) |
 | Monitor BLE adapter | **powered off** (`Adapter1.Powered=false`, read back): a powered adapter answers BR/EDR page and inquiry scans. Monitor views show "paused by evidence mode" |
-| Ear BLE adapters | passive LE scan only; **BR/EDR disabled** (mgmt Set BR/EDR off), not connectable, not discoverable, read back at ARMING and every 60 s; paused ears' adapters powered off |
+| Ear and evidence dongles (HCI user channel) | invisible to mgmt, so controlled over HCI by `bw-hci`: `HCI_Reset`, passive LE scan only, **`Write_Scan_Enable` never sent**; `HCI_Read_Scan_Enable == 0x00` (no page/inquiry scan) checked and logged at ARMING and every 60 s; a mismatch → `SUSPENDED` |
+| Other adapters on ears | **powered off** (`Adapter1.Powered=false`, read back); paused ears' adapters powered off too |
 | Linux ears | must capture passively with their own dongle (`bw-hci`). Ears with active discovery only are **paused** and listed |
 | Uplink | **Ethernet or cellular only** (D10). The uplink is a **declared emitter**, listed in reports and Annex B; cellular is declared with its band |
 | Wi-Fi | RX-only monitor interface on a radio **not used for the uplink**; managed-mode scanning (probe requests) stopped; host Wi-Fi client off |
@@ -319,7 +320,7 @@ States: `OFF` → `ARMING` → `ON` → `DISARMING` → `OFF`, plus `SUSPENDED`.
 3. **Selfcheck:**
    - a **TPM2_Quote** over the IMA measurement log, recorded in `MODE_ON` (and on every resume). `bluewatch verify` checks:
      - the **attestation key's provenance**: EK certificate chained to the TPM vendor CA, and AK credential activation (MakeCredential/ActivateCredential) recorded at enrolment
-     - **freshness**: the quote's qualifyingData is the hash of the `MODE_ON`/`RESUMED` record it is stored in
+     - **freshness**: qualifyingData = SHA-256(domain tag ‖ canonical CBOR of the `MODE_ON`/`RESUMED` record **with the quote field set to a fixed placeholder** ‖ previous chain head). Exact encoding in `docs/formats/`, with a test vector
      - on x86: PCRs 0–9 (IMA `boot_aggregate`) against the expected values for that host, recorded at enrolment; on Pi there is no measured boot, so the label is **kernel-reported**
      - the measured daemon and helper hashes appear in the published validation report
    - test vectors; data tables pinned
@@ -342,7 +343,7 @@ If any step fails, the switch stays `OFF`.
 
 Leaving `SUSPENDED`:
 - **Pre-authorised resume policy:** signed and countersigned **at ARMING**, so unattended deployments survive routine outages. Under it, the instance resumes **by itself** when the cause clears, if all of these hold:
-  - the cause is one of: anchoring outage, drand outage, clock loss, or a daemon/helper crash **without** a host reboot (same `boot_id`). The unlocked at-rest key is kept in the **kernel user keyring of the `bluewatch` user** (`keyctl`, possessor-only permissions), so it survives a daemon restart but not a reboot; `bluewatch lock` and DISARMING revoke it. Root could already read daemon memory, so this adds no exposure
+  - the cause is one of: anchoring outage, drand outage, clock loss, or a daemon/helper crash **without** a host reboot (same `boot_id`). The unlocked at-rest key is kept in the **persistent keyring of the `bluewatch` user** (`keyctl_get_persistent`, linked explicitly by the daemon at start so it is possessed; possessor-only permissions; the unit sets `KeyringMode=shared`; minimum kernel 5.3, where the user keyring no longer disappears with the uid's last process; persistent-keyring expiry set above the 6 h policy limit), so it survives a daemon restart but not a reboot. P0 test: `kill -9` the daemon, systemd restarts it, the key is readable; `bluewatch lock` and DISARMING revoke it. Root could already read daemon memory, so this adds no exposure
   - the suspension lasted ≤ 6 h (configurable, maximum 24 h)
   - selfcheck (with a fresh TPM quote), preflight and clock pass again
   - **every chain head still extends its last anchored head** (checked before capture restarts)
@@ -402,7 +403,7 @@ Specs live in `docs/formats/`.
 | Anchor | What is submitted | Cadence | Purpose |
 |---|---|---|---|
 | RFC 3161 TSA | `A`, with nonce and `certReq=true`; the response is checked for nonce, digest and policy. Accuracy comes from the token's `accuracy` field. **The only exception** is a token issued under the ETSI EN 319 421 policy OID `0.4.0.2023.1.1` (best-practices time-stamp policy, which mandates ≤ 1 s); for it, 1 s is assumed and recorded in `ANCHOR_ENROLLED`. Any other TSA without the field is refused | every **5 min** while new data exists, at every seal, at `MODE_OFF` | upper time bound; integrity anchor; **max unanchored window = 5 min** |
-| Sigstore Rekor (v2, hashedrekord) | `A` signed with a **fresh ECDSA P-256 key per entry** | every **30 min** while new data exists, and at seal and `MODE_OFF`. **No idle heartbeat.** At most 48 entries a day per instance | public, independent **existence anchor**. **No fork detection** (D5) |
+| Sigstore Rekor (v2, hashedrekord) | `A` signed with a **fresh ECDSA P-256 key per entry** | every **30 min** while new data exists, and at **session seal** (DISARMING or an explicit case seal; per-sensor segment seals are covered by the next 5-min TSA and 30-min Rekor anchor) and `MODE_OFF`. **No idle heartbeat.** At most 48 entries a day per instance, enforced by a **hard rate limiter** with a test | public, independent **existence anchor**. **No fork detection** (D5) |
 
 **Unlinkability and its limits:**
 - Each Rekor entry uses a new key. The certificate chain (per-entry key ← per-case anchoring key ← device key) lives only in the bundle.
@@ -858,7 +859,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
   - Ethernet or cellular uplink only, declared as an emitter (D10); mesh nodes over serial with Bluetooth and Wi-Fi off; set → reboot → read back at ARMING
   - dongle takeover corrected (bind in `HCI_AUTO_OFF`, power-off + rebind on `EBUSY`); monitor and ear adapters powered by address because `AutoEnable` is global
   - ears verify drand BLS themselves; ears without a beacon for > 10 min are excluded
-- **Rev 10 (this, final paper revision):** review 8, blockers only (6 plan fixes, 2 P0 additions). Paper review closed; P0 starts. Changes:
+- **Rev 10:** review 8, blockers only (6 plan fixes, 2 P0 additions). Paper review closed; P0 starts. Changes:
   - TPM keystore index owner-created and deleted with owner auth (policy-delete indices need the platform hierarchy); x86 firmware-held platformAuth accepted; Pi `TPM2_Clear` by alternate boot stated as a denial of service with escrow recovery
   - build quote verification defined (EK cert, AK activation, nonce, x86 PCR 0–9); labels firmware-rooted / kernel-reported (Pi) / self-reported (ears)
   - at-rest key provider (ADR-024): keyfile for monitor mode and v3.0, TPM + card on evidence hosts with `PRAGMA rekey` at enrolment
@@ -867,3 +868,8 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
   - monitor adapter powered off while ON; ear adapters BR/EDR off; HIL checks BR/EDR
   - P0 additions: Rekor witness cosignatures, second attestable card family, x86 TPM host, EK certificates on SPI modules; disposal ceremony re-wraps the at-rest card half
   - Estimate ~31 months (P0 6 → 7 wk)
+- **Rev 10.1 (this, final paper revision):** review 9 found 4 blockers, all plan fixes, no estimate change:
+  - quote freshness: qualifyingData hashes the record with the quote field as a placeholder (no fixed point)
+  - user-channel dongles controlled over HCI (`HCI_Read_Scan_Enable == 0x00`), not through mgmt; other ear adapters powered off
+  - key kept in the persistent keyring with `KeyringMode=shared`, kernel ≥ 5.3, P0 restart test
+  - "seal" for anchoring means session seal only; hard Rekor rate limiter
