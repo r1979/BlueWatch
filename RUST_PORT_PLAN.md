@@ -1,6 +1,6 @@
 # BlueWatch → Rust: port plan
 
-Status: proposal, revision 8. Six independent reviews are folded in (Appendix A). Maintainer decisions D1–D3 and D5–D7 are taken; D4 is open (§0.2).
+Status: proposal, revision 9. Seven independent reviews are folded in (Appendix A). Maintainer decisions D1–D3 and D5–D10 are taken; D4 is open (§0.2). **Paper review stops here; open questions move to the P0 spikes (§16).**
 Baseline: BlueWatch 2.1.0 (`dfb225d`), Python.
 
 ---
@@ -38,8 +38,11 @@ Baseline: BlueWatch 2.1.0 (`dfb225d`), Python.
 | D3 | **Evidence mode is built unconditionally**; the project has the mandate | 015 |
 | D4 | Nightly tooling depth (loom, mutation testing, iai, ZAP): **open**, kept until decided | — |
 | D5 | **No fork-detection claim.** Rekor stays as a public, independent existence anchor; entries remain unlinkable | 018 |
-| D6 | **Evidence mode requires a TPM 2.0** (Pi + SPI TPM module, or x86 with TPM 2.0) | 019 |
-| D7 | **Case-key escrow: 2-of-n** Shamir shares on DEFR/DES cards (n ≥ 3 recommended) | 020 |
+| D6 | **Evidence mode requires a TPM 2.0** (Pi + SPI TPM module, or x86 with TPM 2.0), used for the keystore key, device binding and build attestation | 019 |
+| D7 | **Case-key escrow: 2-of-n** Shamir shares on DEFR/DES cards, **n ≥ 3 enforced** | 020 |
+| D8 | **No automatic resume after a host reboot**, on any hardware. A reboot always needs two card holders, and the at-rest key is unlocked with the TPM **plus** a card | 021 |
+| D9 | **Only attestable cards:** OpenPGP cards with on-card key generation and attestation (YubiKey class) | 022 |
+| D10 | **Wired or cellular uplink** for evidence hosts; Wi-Fi uplink not allowed while ON | 023 |
 
 ---
 
@@ -159,12 +162,13 @@ Facts:
 **Taking the dongle away from bluetoothd:**
 - **Kernel facts:** when a controller registers (boot, hot-plug or rebind), the kernel itself powers it for setup (`HCI_SETUP`, then `HCI_AUTO_OFF`) before any userspace runs, and mgmt announces the index to bluetoothd in the same window. A user-channel bind returns `EBUSY` during INIT/SETUP/CONFIG and while the adapter is up.
 - **Mechanism:**
-  1. BlueZ `main.conf` with **`AutoEnable=false`** on evidence hosts. This is a preflight item, checked by reading the effective configuration.
-  2. The helper waits for the dongle (by USB vendor/product/serial) to leave setup, then sends mgmt power-off.
-  3. It binds the user channel with a bounded retry (e.g. 50 × 20 ms) inside the `HCI_AUTO_OFF` window.
+  1. BlueZ `main.conf` with **`AutoEnable=false`** on evidence hosts. Bluetoothd's effective configuration can't be read, so the preflight checks the file **and** that bluetoothd started after the file's last change.
+  2. The helper waits for the dongle (by USB vendor/product/serial) to leave setup, then **binds the user channel**. In the `HCI_AUTO_OFF` window the bind succeeds even though the adapter is formally up (the kernel allows a user-channel bind while `HCI_AUTO_OFF` is set).
+  3. On `EBUSY` (someone powered it on), it sends mgmt power-off and binds again, with a bounded retry.
   4. It **verifies through mgmt** that the index has been removed and that bluetoothd lists no such adapter.
 
   On hot-plug while ON, the same sequence runs. Until it succeeds, the dongle is "not owned" and capture is suspended for that sensor.
+- **`AutoEnable` is global:** with `AutoEnable=false`, the monitor adapter and ear adapters also stay off after boot, hot-plug or a bluetoothd restart. `bw-radio-ble` therefore **powers its own adapter by address** through D-Bus (`Adapter1.Powered`), allowed for the `bluewatch` user by a BlueZ D-Bus policy file shipped by the installer. It never touches adapters it doesn't own. Ears do the same.
 - **No driver unbind/rebind:** the `btusb` bind/unbind files are root-only driver attributes and add nothing over binding in the auto-off window.
 - **Privilege model:** `bluewatch-hci` is a small process (systemd unit, `AmbientCapabilities=CAP_NET_ADMIN`, `NoNewPrivileges`, its own user, **no root and no sysfs writes**). It owns only the user-channel socket and mgmt commands. It streams H4 frames plus timestamps to the daemon over a Unix socket, and accepts only scan-start and scan-stop. The daemon holds no capabilities.
 
@@ -182,6 +186,7 @@ Facts:
 - passive capture with duplicate filtering off, legacy and extended
 - **zero scan requests** from the dongle, verified by a reference sniffer
 - **N/N successful takeovers** (N = 100) after kill -9 of the helper, USB hot-plug and bluetoothd restart, with `AutoEnable=false`. Also measured with `AutoEnable=true`, to document why it is refused
+- the monitor adapter (and ear adapters) power on by address in all those cases, without touching the evidence dongle
 - capture loss measured against the reference sniffer (the method in §8.12)
 
 ---
@@ -262,7 +267,7 @@ Sources: ISO/IEC 27037:2012 (cl. 5–7, Annex B), `biblio/ISO27037_DigitalEviden
   - The defences are procedural (device custody, the two-person rule, sealing the device) and detective:
     - **Tamper window:** data not yet anchored can be altered for up to 5 min (the TSA cadence).
     - **No fork detection (D5):** a root attacker can keep two chains and anchor both. Rekor entries are deliberately unlinkable, so nothing public connects them. BlueWatch makes **no claim** that such a fork would be detected.
-    - **Reboots** are a substitution risk, so automatic resume after a reboot needs a verified boot chain (§8.2).
+    - **Reboots** are a substitution risk, so a reboot always needs two card holders to resume (D8, §8.2). The running build is **attested by a TPM quote** (§8.2), not self-reported.
 
     The tamper window and the absence of fork detection are stated in every report and in Annex B.
 - **Time:** device timestamps are **claims**. Each record gets a **time interval**:
@@ -284,9 +289,10 @@ States: `OFF` → `ARMING` → `ON` → `DISARMING` → `OFF`, plus `SUSPENDED`.
 | Evidence dongle | passive capture (§4) |
 | Monitor BLE adapter | **discovery and GATT stopped** (adapter idle). Monitor views show "paused by evidence mode" |
 | Linux ears | must capture passively with their own dongle (`bw-hci`). Ears with active discovery only are **paused** and listed |
-| Wi-Fi | RX-only monitor interface; managed-mode scanning (probe requests) stopped |
-| Meshtastic nodes | **remote admin disabled** (`admin_channel_enabled=false`, no admin keys) and **`lora.tx_enabled=false`**, both set and **read back at ARMING and at least every 60 s** while ON. A change, or a node reboot, → `SUSPENDED`. Mute roles only stop forwarding; the node would still send NodeInfo, position, telemetry and replies. If it can't be set, the node is disconnected and listed |
-| MeshCore | a no-TX setting with remote administration disabled, set and read back every 60 s, if the firmware offers both (confirmed in P0). Otherwise the node is **disconnected** (adverts off still answers requests and sends ACKs) |
+| Uplink | **Ethernet or cellular only** (D10). The uplink is a **declared emitter**, listed in reports and Annex B; cellular is declared with its band |
+| Wi-Fi | RX-only monitor interface on a radio **not used for the uplink**; managed-mode scanning (probe requests) stopped; host Wi-Fi client off |
+| Meshtastic nodes | connected over **serial only** (2.1 also uses TCP, `meshlog.py:177`, which makes the node transmit on Wi-Fi); `bluetooth.enabled=false` and Wi-Fi off; **remote admin disabled** (`admin_channel_enabled=false`, no admin keys) and **`lora.tx_enabled=false`**, both set and **read back at ARMING and at least every 60 s** while ON. Order at ARMING: **set → node reboots → read back**; the expected reboot is part of ARMING. Afterwards a change or an unexpected node reboot → `SUSPENDED`. Mute roles only stop forwarding; the node would still send NodeInfo, position, telemetry and replies. If it can't be set, the node is disconnected and listed |
+| MeshCore | serial only; a no-TX setting with remote administration and Bluetooth disabled, set and read back every 60 s, if the firmware offers both (confirmed in P0). Otherwise the node is **disconnected** (adverts off still answers requests and sends ACKs) |
 | SDR | receive only (already) |
 | mDNS (LAN) | active queries stopped |
 | ESP32 | excluded |
@@ -304,9 +310,14 @@ States: `OFF` → `ARMING` → `ON` → `DISARMING` → `OFF`, plus `SUSPENDED`.
    - core dumps off
    - disk space
    - passive configuration of every component above applied and **read back**
-   - **TPM 2.0 present** and owned by BlueWatch (D6); refused without it
-   - `AutoEnable=false` effective (§4)
-3. **Selfcheck:** daemon build hash in a published validation report; test vectors; data tables pinned.
+   - **TPM 2.0 present**, platform hierarchy disabled for this boot, owner and lockout auth set (§8.8); refused otherwise
+   - `AutoEnable=false` in `main.conf` and bluetoothd started after it (§4)
+   - uplink is Ethernet or cellular (D10)
+   - all assigned share holders' cards attested, n ≥ 3 (D7, D9)
+3. **Selfcheck:**
+   - a **TPM2_Quote** over the IMA measurement log, recorded in `MODE_ON` (and on every resume); `bluewatch verify` checks that the measured daemon and helper hashes appear in the published validation report. A hash the daemon reports about itself is never trusted
+   - test vectors; data tables pinned
+   - the quote needs the TPM driver built into the kernel, so IMA sees the TPM (P0 spike). If the stock kernel can't do it, BlueWatch ships a kernel config with `tpm_tis_spi` built in; failing that, reports mark the build as **self-reported, not attested**
 4. Clock (§8.6).
 5. Anchors reachable (TSA, Rekor, drand).
 6. A signed `MODE_ON` record (with countersignature): case, people, time, place, reason, preflight, selfcheck, clock, inventory, config digest. Capture starts **immediately**.
@@ -324,19 +335,15 @@ If any step fails, the switch stays `OFF`.
 - a component leaves passive configuration (e.g. a mesh node re-enables relaying)
 
 Leaving `SUSPENDED`:
-- **Pre-authorised resume policy:** signed and countersigned **at ARMING**, so unattended deployments are possible. Under it, the instance resumes **by itself** when the cause clears, if all of these hold:
-  - the cause is one of: anchoring outage, drand outage, clock loss, or a daemon crash **without** a host reboot
-  - the cause is a **host reboot** only when the host has a **verified boot chain**:
-    - Raspberry Pi 4/5 with Raspberry Pi secure boot (customer key in OTP) and IMA measurements into the TPM, or
-    - x86 with UEFI Secure Boot and measured boot
-
-    The at-rest key is sealed to those PCRs (confirmed in the P0 spike). Pi 3 and unverified hosts need a **human countersignature** after every reboot.
+- **Pre-authorised resume policy:** signed and countersigned **at ARMING**, so unattended deployments survive routine outages. Under it, the instance resumes **by itself** when the cause clears, if all of these hold:
+  - the cause is one of: anchoring outage, drand outage, clock loss, or a daemon/helper crash **without** a host reboot (same `boot_id`)
   - the suspension lasted ≤ 6 h (configurable, maximum 24 h)
-  - selfcheck, preflight and clock pass again
+  - selfcheck (with a fresh TPM quote), preflight and clock pass again
   - **every chain head still extends its last anchored head** (checked before capture restarts)
   - at most 3 automatic resumes per 24 h
 
   Each automatic resume writes `GAP` + `RESUMED` records referencing the policy, and reports list them.
+- **Host reboot (D8):** never resumed automatically, on any hardware. After a reboot the at-rest key is locked (§8.8). Resuming needs **two card holders**: one card unlocks the at-rest key together with the TPM, and the second countersigns the resume record with the fresh quote.
 - **Other causes, or outside the policy:** integrity disagreement, a component leaving passive configuration, or any condition beyond the policy limits need a signed and countersigned record with the cause and the resolution.
 
 **Weakening settings** are refused while ON. An override is a signed `CHANGE` record.
@@ -371,7 +378,7 @@ Specs live in `docs/formats/`.
 - **Sources:** chrony with NTS, or GPS + PPS agreeing with NTS within 50 ms. GPS alone is refused.
 - **Thresholds:** arm only within |offset| ≤ 100 ms. Records go `clock_untrusted` beyond 1 s. More than 5 min untrusted → `SUSPENDED`.
 - **Self-reported values** are recorded as claims. Time trust comes from the interval (§8.1).
-- **Ears:** NTS required. The daemon pushes each verified drand round to its ears, and each ear writes it as a `BEACON` record **into its own signed chain**. Frames an ear buffered during an outage therefore keep bounds from the ear's chain.
+- **Ears:** NTS required. The daemon pushes drand rounds to its ears, and **each ear verifies the BLS signature itself** against the pinned drand chain key before writing it as a `BEACON` record **into its own signed chain**. A daemon can withhold rounds but can't forge them. Frames an ear buffered during an outage keep bounds from the ear's chain. An ear without a verified beacon for **more than 10 min** is excluded from the case (paused, listed, custody record), like the ear clock rule. `bluewatch verify` checks the beacons in ear chains too.
   - A frame whose ear offset is over 1 s is recorded as `clock_untrusted`.
   - An ear with more than 5 min of untrusted clock is **excluded from the case** (paused, listed, a custody record written). Its later frames don't enter the case chain.
 - **No RTC on Pi 3:** no arming or resuming until synced.
@@ -422,13 +429,14 @@ Specs live in `docs/formats/`.
 ### 8.8 Keys
 | Key | Type | Where | Lifecycle |
 |---|---|---|---|
-| Instance at-rest key | 256-bit | **sealed in the TPM** (systemd-creds `tpm2`). With a verified boot chain it is bound to PCRs (§8.2); otherwise it is sealed without a PCR policy, and every reboot needs a human countersignature to resume. No passphrase or network unlock | rotated by re-wrapping |
-| Keystore key | 256-bit | **TPM NV index**: internal TPM storage, not wear-levelled flash, erasable with `TPM2_NV_UndefineSpace` | replaced by a new NV index at every disposal; the old index is undefined |
+| Instance at-rest key | 256-bit | **two halves, both needed:** one sealed in the TPM (binds the key to this device), one wrapped to each DEFR/DES card's ECDH key. Derived as HKDF(TPM half ‖ card half). Locked after every reboot until a card holder unlocks it (D8). A seized device can't unlock it without a card; a stolen card can't without the TPM | rotated by re-wrapping |
+| Keystore key | 256-bit | **TPM NV index** with read and delete authorisation by policy (`PolicySecret` bound to the at-rest key, `TPMA_NV_POLICY_DELETE`); readable only after an unlock | replaced by a new NV index at every disposal; the old index is undefined. Whether the chip physically erases the old bytes is **not** claimed |
+| TPM hierarchy | — | at every boot a root one-shot unit runs `TPM2_HierarchyControl` to **disable the platform hierarchy**; owner and lockout auth are random values held under a policy tied to the at-rest key, so `TPM2_Clear` and NV changes need an unlock | set at enrolment |
 | Device signing key | Ed25519 | wrapped by the at-rest key | enrolment signed and countersigned with cards and anchored; compromise → revoked **from the last known-good anchor onward**, later segments flagged |
 | Per-case anchoring key | Ed25519 | wrapped by the case DEK, certified by the device key | lifetime = case |
 | Per-entry Rekor key | ECDSA P-256 | ephemeral, certified by the per-case key | one entry |
-| DEFR / DES / assessor key | Ed25519 or P-256 signing + ECDH decryption subkey, **on an OpenPGP card** | card | enrolled by an admin with in-person fingerprint check, signed and countersigned; **revocation list** in the anchored instance chain |
-| Case KEK | 256-bit, one per case | in the **case keystore**: a file encrypted under the keystore key (TPM NV), excluded from backups. **Escrow (D7):** 2-of-n Shamir shares of the KEK, each wrapped to one assigned DEFR/DES card's ECDH key, stored in the case store and so included in backups | destroyed at disposal (§8.9) |
+| DEFR / DES / assessor key | Ed25519 or P-256 signing + ECDH decryption subkey, **generated on an attestable OpenPGP card** (D9); the attestation certificate is checked at enrolment, so no off-card copy exists | card | enrolled by an admin with in-person fingerprint check, signed and countersigned; **revocation list** in the anchored instance chain |
+| Case KEK | 256-bit, one per case | in the **case keystore**: a file encrypted under the keystore key (TPM NV), excluded from backups. **Escrow (D7):** 2-of-n Shamir shares of the KEK, each wrapped to one assigned DEFR/DES card's ECDH key, stored in a separate **unencrypted per-case escrow file** (shares are already card-wrapped) that **is** backed up. Not in the case store, which needs the KEK to open | destroyed at disposal (§8.9) |
 | Case DEK | 256-bit | stored only **wrapped by the case KEK** | destroyed with the KEK |
 
 ### 8.9 Custody, audit, encryption at rest, disposal
@@ -456,13 +464,16 @@ Specs live in `docs/formats/`.
 
   Memory, the screen and manual copying are out of scope.
 - **Hold:** until case expiry; renewal is an explicit event.
-- **Recovery (D7):** if the device or its SD card is lost, any **two** share holders reconstruct the KEK from the escrowed shares in a backup, then the DEK. Recovery is a signed and countersigned custody event. This satisfies preservation (27037 cl. 5.4.5, 6.9) without a single point of loss.
+- **Recovery (D7):** if the device or its SD card is lost, any **two** share holders reconstruct the KEK from the escrow file in a backup, then the DEK. Recovery is a signed and countersigned custody event. This satisfies preservation (27037 cl. 5.4.5, 6.9) without a single point of loss.
+- **Escrow gate:** a case can't capture unless it has **n ≥ 3 share holders with attested cards**. Solo operation still needs three escrow holders.
 - **Disposal = crypto-shredding:**
-  1. Destroy the case KEK: rewrite the keystore without it under a **new keystore key in a new TPM NV index**, then undefine the old index. Old keystore copies on flash or in the ext4 journal are useless without the old NV key, which no longer exists anywhere.
-  2. **Retire the escrow:** every share holder rotates the card's decryption subkey in a disposal ceremony. The desktop app re-wraps that holder's shares for the **other, live** cases to the new subkey, then the old subkey is deleted from the card. Escrowed shares of the disposed case in old backups become undecryptable.
+  1. Destroy the case KEK: rewrite the keystore without it under a **new keystore key in a new TPM NV index**, then undefine the old index. Old keystore copies on flash or in the ext4 journal are useless without the old NV key.
+  2. **Retire the escrow:** share holders rotate their card's decryption subkey in a disposal ceremony (on-card generation, new attestation, `KEY_ENROLLED` signed and countersigned). The desktop app re-wraps each holder's shares for the **other, live** cases to the new subkey first.
   3. Write a `DISPOSED` tombstone, signed and countersigned, to the instance chain.
 
-  **Remaining risk, stated:** until step 2 is complete for all share holders, two holders acting together could still recover the case from a backup. Reports show disposal as **pending** until every holder has rotated. A holder who can't be reached keeps disposal pending; the backup operator can then prune that case's snapshots as a second measure.
+  **When disposal is complete:** with a 2-of-n escrow, the escrow is dead as soon as **at most one** holder still has the old subkey. Disposal is therefore complete after **n − 1** rotations. If that isn't reached within a **hard deadline** (default 30 days, set from the case's legal requirements), the backup operator **prunes** every snapshot containing the case store or escrow file (restic `forget`/`prune` by the repository owner), and the prune is recorded. Reports show "pending" with the deadline until then.
+
+  **Remaining risk, stated:** shredding means the data is irrecoverable **unless the keystore key, the keystore or the KEK was copied while the system was running and unlocked**. Before disposal completes, two holders acting together could still recover the case from a backup.
   - **Public anchors remain:** the Rekor and TSA digests are permanent but reveal nothing without the destroyed preimage. The DPIA states this.
   - **Exported bundles** are outside the operator's control.
 
@@ -577,7 +588,7 @@ The capabilities that enable following one person are watchlists, arrive/leave a
 - **Remaining risk, documented:** a determined sole operator with a custom build can stalk. BlueWatch cannot prevent that. It can only make it visible in anything that is shared.
 
 ### 10.2 Operator safety
-- **Seizure:** keys are never stored unwrapped. `bluewatch lock` (CLI and tray) drops the at-rest key and DEKs from memory and stops capture. Unlocking needs the TPM unseal plus an admin. Case data can also be recovered by two share holders (§8.9).
+- **Seizure:** keys are never stored unwrapped. `bluewatch lock` (CLI and tray) drops the at-rest key and DEKs from memory and stops capture. Unlocking needs the TPM **and** a DEFR/DES card (§8.8). Case data can also be recovered by two share holders (§8.9).
 - **Sources:** briefing notes and authority fields are encrypted case data. A minimal-attribution guide is in the docs.
 - **Coercion:** out of scope for software. No duress codes or hidden volumes, which would weaken the evidential claim.
 
@@ -695,7 +706,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
   - Signed apt repository.
   - The Tauri updater key is rotated through a TUF-signed announcement.
   - Ear auto-update is opt-in, verified, with rollback on a failed start.
-- **Evidence hardware list (docs):** supported dongles, supported TPM 2.0 modules for Pi (SPI), boards with verified boot (Pi 4/5 secure boot), and x86 options. Pi 3 is supported for evidence mode only with a TPM module and without automatic reboot resume.
+- **Evidence hardware list (docs):** supported dongles; supported TPM 2.0 modules for Pi (SPI); x86 options; attestable OpenPGP cards (YubiKey class, D9); Ethernet or cellular uplink (D10). Pi 3, 4 and 5 are treated alike: no host gets automatic reboot resume (D8).
 - **Artifacts:** static binaries, `.deb`, Tauri bundles, and a Docker image **for monitor mode only**. Evidence mode needs a native install: the HCI user channel needs the USB device, the host network namespace for the HCI socket, and card access.
 - **Rollout:**
   1. Beta.
@@ -722,7 +733,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | Phase | Content | Weeks |
 |---|---|---|
 | **v3.0** | | |
-| P0 | workspace, PR gate, ADRs, sandboxed exporter; **spikes**: dongle ownership in the auto-off window with `bluewatch-hci` (§4), **TPM 2.0 on Pi (SPI module) + Pi secure boot + IMA PCR sealing**, Pi 3 budget, per-route wasm budget, reproducible daemon build, STREAM crate decision, Meshtastic/MeshCore no-TX and remote-admin settings; **TSA survey** (two qualifying TSAs); Sigstore usage confirmation | 6 |
+| P0 | workspace, PR gate, ADRs, sandboxed exporter; **spikes**: dongle ownership in the auto-off window with `bluewatch-hci` (§4), **TPM 2.0 on Pi (SPI module): driver built in, IMA quote, hierarchy lock, NV policy**, Pi 3 budget, per-route wasm budget, reproducible daemon build, STREAM crate decision, Meshtastic/MeshCore no-TX, remote-admin, Bluetooth/Wi-Fi-off settings over serial; YubiKey OpenPGP attestation; **TSA survey** (two qualifying TSAs); Sigstore usage confirmation | 6 |
 | P1 | `bw-model`, `bw-decode`, fuzz targets | 4 |
 | P2 | `bw-store` (SQLCipher), v1 schema, importer | 4 |
 | P3 | sensors, `bw-core` (outbound policy), ear agent; Pi 3 soak gate | 8 |
@@ -736,17 +747,17 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | | subtotal 59 wk × 1.3 | **≈ 77 wk (~18 mo)** |
 | **v3.1** | mobile (native client + channel bridge, pinning), WebKit E2E, visual regression | 5 × 1.3 ≈ **6.5 wk** |
 | **v3.2** | | |
-| E1 | master switch, whole-instance passive (monitor stop, ear dongles, mesh no-TX read-back), preflight, cases, roles, two-person rule, pre-authorised resume policy, TPM sealing and verified-boot detection | 5 |
+| E1 | master switch, whole-instance passive (monitor stop, ear dongles, mesh no-TX read-back), preflight, cases, roles, two-person rule, pre-authorised resume policy (no reboot resume), TPM hierarchy lock, IMA quote, two-half at-rest unlock | 5 |
 | E2 | raw log, chains, `BEACON` records, segments, Merkle, chunked encryption, truncated-seal recovery | 4 |
 | E3 | `bw-hci` evidence capture (legacy + extended), radio guard, ear passive capture | 3 |
 | E4 | `bw-anchor`: RFC 3161 + CMS validation + OCSP/CRL, Rekor v2 + TUF signing_config + cosigned checkpoints, drand, fallbacks, outage/epoch policy, renew-timestamps | **6** |
-| E5 | `bw-card` (OpenPGP card signing, ECDH unwrap, enrolment, revocation), clock trust | 3 |
+| E5 | `bw-card` (OpenPGP card signing, ECDH unwrap, attested enrolment, subkey rotation, revocation), clock trust | 4 |
 | E6 | at-rest hierarchy, TPM NV keystore, 2-of-n escrow and recovery, disposal ceremony with card subkey rotation, SQLCipher case stores, holds | 5 |
 | E7 | bundles, Annex B, verify/import, cross-architecture replay | 4 |
 | E8 | evidence UI pages + desktop card flows | 4 |
 | E9 | validation dossier with capture-loss measurements, DPIA, SOP, legal review, HIL evidence tests | 4 |
-| | subtotal 38 wk × 1.3 | **≈ 49 wk (~11.5 mo)** |
-| **Total** | | **≈ 133 wk (~31 months)**; at 60 % contingency ≈ 163 wk (~38 months) |
+| | subtotal 39 wk × 1.3 | **≈ 51 wk (~11.5 mo)** |
+| **Total** | | **≈ 134 wk (~31 months)**; at 60 % contingency ≈ 165 wk (~38 months) |
 
 ---
 
@@ -755,10 +766,10 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | Risk | Mitigation |
 |---|---|
 | Dongle ownership races, controller quirks | `AutoEnable=false` + bind in the auto-off window via `bluewatch-hci`; N/N takeover exit criterion (§4); supported dongle list |
-| Pi secure boot / IMA sealing not workable | P0 spike; fallback: TPM sealing without PCRs and human countersignature after every reboot |
-| Share holder unreachable at disposal | disposal stays "pending"; backup snapshot prune as a second measure |
+| IMA quote not possible with the stock Pi kernel | ship a kernel config with `tpm_tis_spi` built in; otherwise reports say "self-reported build" |
+| Share holder unreachable at disposal | complete after n − 1 rotations; hard deadline then backup prune |
 | No TSA with usable accuracy | P0 survey; policy-OID accuracy table; two named TSAs before E4 |
-| Unattended site stuck in SUSPENDED | pre-authorised resume policy; automatic reboot resume on verified-boot hardware |
+| Unattended site stuck in SUSPENDED after a reboot | accepted by D8: two card holders must attend. The resume policy covers routine outages without a reboot; UPS recommended in the hardware list |
 | UI rewrite larger than planned | 16 wk budgeted; `bw-ui-core` first; parity checklist; Python remains the product |
 | Sigstore public instance refuses or limits use | P0 confirmation; ≤ 48 entries/day; fallback ADR: two TSAs |
 | Rekor v2 / TUF client friction | `bw-anchor` built against staging early (E4); recorded fixtures |
@@ -775,9 +786,9 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 
 ## 16. Next steps
 
-1. Record ADRs 001–020, with D1–D3 as 013–015 and D5–D7 as 018–020; decide D4.
+1. Record ADRs 001–023, with D1–D3 as 013–015 and D5–D10 as 018–023; decide D4.
 2. Create the workspace, the PR gate and the `justfile`.
-3. P0 spikes: dongle ownership on Pi 3/4 (all exit criteria in §4), TPM 2.0 + secure boot + IMA sealing, Pi 3 budget, per-route wasm budget, reproducible daemon build, mesh no-TX settings, STREAM crate, TSA survey.
+3. P0 spikes: dongle ownership on Pi 3/4 (all exit criteria in §4), TPM 2.0 (built-in driver, IMA quote, hierarchy lock, NV policy), YubiKey attestation, mesh over serial, Pi 3 budget, per-route wasm budget, reproducible daemon build, mesh no-TX settings, STREAM crate, TSA survey.
 4. Contact the Sigstore public-good operators about the planned use and volume.
 5. Sandboxed fixture exporter; port `rpa`, `advdecode` and `classifier` with fuzz targets for the first green parity run.
 
@@ -822,7 +833,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
   - signing surfaces named (desktop, CLI on Pi/Linux; mobile does not sign); **pre-authorised resume policy** for unattended sites
   - STREAM construction decided in P0 (aead 0.6 removed `aead::stream`)
   - Estimate ~30 months.
-- **Rev 8 (this):** review 6, blockers only (8). Maintainer decisions D5–D7. Changes:
+- **Rev 8:** review 6, blockers only (8). Maintainer decisions D5–D7. Changes:
   - fork-detection claim dropped (D5); Rekor is an unlinkable existence anchor
   - lower bound restated as "appended no earlier than"; `observed_before_beacon` flag; ears carry beacons in their own signed chains; drand outage > 10 min → SUSPENDED
   - dongle takeover corrected to kernel behaviour: `AutoEnable=false`, bind in the auto-off window, mgmt verification; no driver unbind/rebind, no sysfs writes
@@ -832,3 +843,11 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
   - Meshtastic/MeshCore: remote admin disabled, no-TX read back every 60 s
   - TSA accuracy: token field, or 1 s only under ETSI EN 319 421 policy OID `0.4.0.2023.1.1`
   - Estimate ~31 months.
+- **Rev 9 (this):** review 7, blockers only (8). Maintainer decisions D8–D10. Last paper revision; the rest goes to the P0 spikes. Changes:
+  - no automatic reboot resume on any host (D8); at-rest key = TPM half + card half; the Pi secure-boot/IMA sealing design removed
+  - running build attested by a TPM quote over the IMA log, checked by `verify`; never self-reported
+  - TPM platform hierarchy disabled at every boot; owner/lockout auth set; NV index with policy read/delete; no claim about physical erasure inside the chip
+  - escrow shares in a separate backed-up escrow file; n ≥ 3 enforced; disposal complete after n − 1 rotations, hard deadline then backup prune; attestable cards only (D9)
+  - Ethernet or cellular uplink only, declared as an emitter (D10); mesh nodes over serial with Bluetooth and Wi-Fi off; set → reboot → read back at ARMING
+  - dongle takeover corrected (bind in `HCI_AUTO_OFF`, power-off + rebind on `EBUSY`); monitor and ear adapters powered by address because `AutoEnable` is global
+  - ears verify drand BLS themselves; ears without a beacon for > 10 min are excluded
