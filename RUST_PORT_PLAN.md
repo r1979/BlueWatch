@@ -1,6 +1,6 @@
 # BlueWatch → Rust: port plan
 
-Status: proposal, revision 9. Seven independent reviews are folded in (Appendix A). Maintainer decisions D1–D3 and D5–D10 are taken; D4 is open (§0.2). **Paper review stops here; open questions move to the P0 spikes (§16).**
+Status: proposal, revision 10 (**final paper revision**). Eight independent reviews are folded in (Appendix A). Maintainer decisions D1–D3 and D5–D10 are taken; D4 is open (§0.2). **Paper review is closed; open questions are P0 spikes (§14, §16).**
 Baseline: BlueWatch 2.1.0 (`dfb225d`), Python.
 
 ---
@@ -122,7 +122,7 @@ bins/
 | BLE | §4: bluer for monitor, bw-hci for evidence, dedicated dongle | 001 |
 | Async runtime | tokio | 002 |
 | HTTP | axum + tower-http / reqwest (rustls) | 003 |
-| SQLite | rusqlite `bundled-sqlcipher` for every DB (monitor DB keyed with the at-rest key) + refinery; one writer thread; r2d2 read pool; WAL; `temp_store=MEMORY` | 004 |
+| SQLite | rusqlite `bundled-sqlcipher` for every DB (monitor DB keyed by the at-rest key provider, ADR-024) + refinery; one writer thread; r2d2 read pool; WAL; `temp_store=MEMORY` | 004 |
 | Wi-Fi | neli + pcap-file | 005 |
 | Crypto primitives | RustCrypto: sha2, hkdf, ed25519-dalek, p256, aes/ctr, chacha20poly1305; age (bundles) | 006 |
 | Time | jiff | 007 |
@@ -131,7 +131,8 @@ bins/
 | App shell | Tauri v2 + keyring + updater | 010 |
 | Encryption at rest | §8.9 | 011 |
 | Update security | TUF (`tough`), §13 | 012 |
-| **DEFR signing and key wrapping** | **OpenPGP card** (e.g. YubiKey, Nitrokey) via PC/SC (`openpgp-card`): real signatures (Ed25519 or P-256) + ECDH decryption for unwrapping | 016 |
+| **At-rest key provider** | trait with two providers. **Keyfile** (default, monitor mode, v3.0): random key in a `0600` file owned by `bluewatch`, optionally TPM-sealed without PCRs; stated protection: none against someone holding the SD card unless TPM-sealed, and unattended restart works. **TPM + card** (evidence hosts, §8.8): enrolment runs `PRAGMA rekey` on the monitor DB and re-wraps secrets; from then on monitor mode on that host also stays locked after a reboot (D8) | 024 |
+| **DEFR signing and key wrapping** | **OpenPGP card with on-card key attestation** (D9; YubiKey 5 is the only family confirmed so far, P0 spike) via PC/SC (`openpgp-card`): real signatures (Ed25519 or P-256) + ECDH decryption for unwrapping | 016 |
 | **Anchoring** | `bw-anchor`: RFC 3161 (CMS/ASN.1 via `cms`/`x509-cert`), Rekor v2 client, drand client, Sigstore TUF trust root | 017 |
 | mDNS / TLS / metrics / logs / CLI | mdns-sd / rustls + rcgen / metrics / tracing / clap | — |
 
@@ -184,7 +185,7 @@ Facts:
 
 **P0 spike exit criteria** (Pi 3 + Pi 4, ≥ 2 dongle models, ≥ 1 BT 5):
 - passive capture with duplicate filtering off, legacy and extended
-- **zero scan requests** from the dongle, verified by a reference sniffer
+- **zero scan requests** from the dongle, verified by a reference sniffer; **no BR/EDR page or inquiry responses** from any adapter on the host or ears (BR/EDR-capable sniffer or a second host paging the address)
 - **N/N successful takeovers** (N = 100) after kill -9 of the helper, USB hot-plug and bluetoothd restart, with `AutoEnable=false`. Also measured with `AutoEnable=true`, to document why it is refused
 - the monitor adapter (and ear adapters) power on by address in all those cases, without touching the evidence dongle
 - capture loss measured against the reference sniffer (the method in §8.12)
@@ -194,7 +195,7 @@ Facts:
 ## 5. Storage and migration
 
 - **Clean v1 schema:** UTC ms, foreign keys, indexes designed from the queries.
-- **Databases (SQLCipher builds):** monitor DB `bluewatch.db` (at-rest key), per-case stores (case key, v3.2).
+- **Databases (SQLCipher builds):** monitor DB `bluewatch.db` (at-rest key provider, ADR-024), per-case stores (case key, v3.2).
 - **`bluewatch-import`:** streaming, resumable, progress shown, can run on another machine. Converts local times to UTC. Never writes to the source. Tested on real DBs ≥ 10 GB.
 - **Passwords are not imported.** The first login uses a one-time code printed by the importer.
 - **Parity:** semantically equal, normalised results (UTC, v1 shapes, §11 exclusions).
@@ -226,7 +227,7 @@ Facts:
   - The certificate is pinned on first use. If the fingerprint changes, the app **blocks hard** and shows the old and new fingerprints; re-pinning needs an admin login on the server plus confirmation in the app.
   - The server can announce a planned certificate rotation (the next fingerprint, signed with the current key), so the app re-pins without a block.
 - **`/metrics`:** 127.0.0.1 by default, with a token.
-- **Secrets at rest:** wrapped by the instance at-rest key (§8.9). Never returned by the API.
+- **Secrets at rest:** wrapped by the at-rest key from the key provider (ADR-024; §8.8 on evidence hosts). Never returned by the API.
 - **Ear protocol:**
   - TLS with a pinned server certificate.
   - Ed25519 ear key, enrolled with a one-time code and fingerprint confirmation, revocable.
@@ -267,7 +268,7 @@ Sources: ISO/IEC 27037:2012 (cl. 5–7, Annex B), `biblio/ISO27037_DigitalEviden
   - The defences are procedural (device custody, the two-person rule, sealing the device) and detective:
     - **Tamper window:** data not yet anchored can be altered for up to 5 min (the TSA cadence).
     - **No fork detection (D5):** a root attacker can keep two chains and anchor both. Rekor entries are deliberately unlinkable, so nothing public connects them. BlueWatch makes **no claim** that such a fork would be detected.
-    - **Reboots** are a substitution risk, so a reboot always needs two card holders to resume (D8, §8.2). The running build is **attested by a TPM quote** (§8.2), not self-reported.
+    - **Reboots** are a substitution risk, so a reboot always needs two card holders to resume (D8, §8.2). The running build is reported through a **TPM quote** (§8.2). Its strength is stated per host: **firmware-rooted** on x86 with measured boot checked, **kernel-reported** on Pi (no measured boot: a replaced kernel could fake the IMA log), **self-reported** for ears (no TPM). Reports and Annex B carry the label.
 
     The tamper window and the absence of fork detection are stated in every report and in Annex B.
 - **Time:** device timestamps are **claims**. Each record gets a **time interval**:
@@ -287,7 +288,8 @@ States: `OFF` → `ARMING` → `ON` → `DISARMING` → `OFF`, plus `SUSPENDED`.
 | Component | While ON |
 |---|---|
 | Evidence dongle | passive capture (§4) |
-| Monitor BLE adapter | **discovery and GATT stopped** (adapter idle). Monitor views show "paused by evidence mode" |
+| Monitor BLE adapter | **powered off** (`Adapter1.Powered=false`, read back): a powered adapter answers BR/EDR page and inquiry scans. Monitor views show "paused by evidence mode" |
+| Ear BLE adapters | passive LE scan only; **BR/EDR disabled** (mgmt Set BR/EDR off), not connectable, not discoverable, read back at ARMING and every 60 s; paused ears' adapters powered off |
 | Linux ears | must capture passively with their own dongle (`bw-hci`). Ears with active discovery only are **paused** and listed |
 | Uplink | **Ethernet or cellular only** (D10). The uplink is a **declared emitter**, listed in reports and Annex B; cellular is declared with its band |
 | Wi-Fi | RX-only monitor interface on a radio **not used for the uplink**; managed-mode scanning (probe requests) stopped; host Wi-Fi client off |
@@ -310,12 +312,16 @@ States: `OFF` → `ARMING` → `ON` → `DISARMING` → `OFF`, plus `SUSPENDED`.
    - core dumps off
    - disk space
    - passive configuration of every component above applied and **read back**
-   - **TPM 2.0 present**, platform hierarchy disabled for this boot, owner and lockout auth set (§8.8); refused otherwise
+   - **TPM 2.0 present**; platform hierarchy either disabled for this boot or held by firmware (non-empty platformAuth, usual on x86); owner and lockout auth set (§8.8); refused otherwise
    - `AutoEnable=false` in `main.conf` and bluetoothd started after it (§4)
    - uplink is Ethernet or cellular (D10)
    - all assigned share holders' cards attested, n ≥ 3 (D7, D9)
 3. **Selfcheck:**
-   - a **TPM2_Quote** over the IMA measurement log, recorded in `MODE_ON` (and on every resume); `bluewatch verify` checks that the measured daemon and helper hashes appear in the published validation report. A hash the daemon reports about itself is never trusted
+   - a **TPM2_Quote** over the IMA measurement log, recorded in `MODE_ON` (and on every resume). `bluewatch verify` checks:
+     - the **attestation key's provenance**: EK certificate chained to the TPM vendor CA, and AK credential activation (MakeCredential/ActivateCredential) recorded at enrolment
+     - **freshness**: the quote's qualifyingData is the hash of the `MODE_ON`/`RESUMED` record it is stored in
+     - on x86: PCRs 0–9 (IMA `boot_aggregate`) against the expected values for that host, recorded at enrolment; on Pi there is no measured boot, so the label is **kernel-reported**
+     - the measured daemon and helper hashes appear in the published validation report
    - test vectors; data tables pinned
    - the quote needs the TPM driver built into the kernel, so IMA sees the TPM (P0 spike). If the stock kernel can't do it, BlueWatch ships a kernel config with `tpm_tis_spi` built in; failing that, reports mark the build as **self-reported, not attested**
 4. Clock (§8.6).
@@ -336,7 +342,7 @@ If any step fails, the switch stays `OFF`.
 
 Leaving `SUSPENDED`:
 - **Pre-authorised resume policy:** signed and countersigned **at ARMING**, so unattended deployments survive routine outages. Under it, the instance resumes **by itself** when the cause clears, if all of these hold:
-  - the cause is one of: anchoring outage, drand outage, clock loss, or a daemon/helper crash **without** a host reboot (same `boot_id`)
+  - the cause is one of: anchoring outage, drand outage, clock loss, or a daemon/helper crash **without** a host reboot (same `boot_id`). The unlocked at-rest key is kept in the **kernel user keyring of the `bluewatch` user** (`keyctl`, possessor-only permissions), so it survives a daemon restart but not a reboot; `bluewatch lock` and DISARMING revoke it. Root could already read daemon memory, so this adds no exposure
   - the suspension lasted ≤ 6 h (configurable, maximum 24 h)
   - selfcheck (with a fresh TPM quote), preflight and clock pass again
   - **every chain head still extends its last anchored head** (checked before capture restarts)
@@ -405,7 +411,7 @@ Specs live in `docs/formats/`.
 
 **Rekor specifics:**
 - Endpoints and log keys come from Sigstore's **TUF `signing_config` / trusted root**, never a hard-coded URL. Shard rotation is handled.
-- Inclusion proofs are verified. **Witness-cosigned checkpoints** are stored, and checked for consistency with the last stored checkpoint, so split views are detected through the cosigners.
+- Inclusion proofs are verified. Checkpoints are stored and checked for consistency (from tiles) with the last stored checkpoint. **If** the public instance serves witness cosignatures (P0 confirmation), cosigned checkpoints are stored too and split views are detectable through the cosigners; otherwise no split-view claim is made.
 - Checkpoints are used only to verify this case's own inclusion proofs. Entries are unlinkable by design, so the log is **not** used to look for other chains (D5).
 - **P0 task:** confirm acceptable use and volume with the Sigstore public-good operators (there is no SLA). If refused: two independent TSAs, with no public log, under a new ADR.
 
@@ -430,8 +436,8 @@ Specs live in `docs/formats/`.
 | Key | Type | Where | Lifecycle |
 |---|---|---|---|
 | Instance at-rest key | 256-bit | **two halves, both needed:** one sealed in the TPM (binds the key to this device), one wrapped to each DEFR/DES card's ECDH key. Derived as HKDF(TPM half ‖ card half). Locked after every reboot until a card holder unlocks it (D8). A seized device can't unlock it without a card; a stolen card can't without the TPM | rotated by re-wrapping |
-| Keystore key | 256-bit | **TPM NV index** with read and delete authorisation by policy (`PolicySecret` bound to the at-rest key, `TPMA_NV_POLICY_DELETE`); readable only after an unlock | replaced by a new NV index at every disposal; the old index is undefined. Whether the chip physically erases the old bytes is **not** claimed |
-| TPM hierarchy | — | at every boot a root one-shot unit runs `TPM2_HierarchyControl` to **disable the platform hierarchy**; owner and lockout auth are random values held under a policy tied to the at-rest key, so `TPM2_Clear` and NV changes need an unlock | set at enrolment |
+| Keystore key | 256-bit | **owner-created TPM NV index** (no `TPMA_NV_POLICY_DELETE`, which would need the platform hierarchy). Read and write need the index authValue, derived from the unlocked at-rest key; deletion needs owner auth, which is also only available after an unlock | replaced by a new owner-created NV index at every disposal; the old index is undefined with owner auth. Whether the chip physically erases the old bytes is **not** claimed |
+| TPM hierarchy | — | Pi: at every boot a root one-shot unit runs `TPM2_HierarchyControl` to **disable the platform hierarchy**. x86: firmware normally holds a random platformAuth; accepted as is. Owner and lockout auth are random values wrapped by the at-rest key. **Stated limit:** on a Pi, anyone who boots other media (or code that runs before the one-shot) has the platform hierarchy and can `TPM2_Clear`. That destroys the TPM half, the keystore key and the device key: a **denial of service, not a disclosure**. Case data is recovered from backups through the escrow (§8.9) and the event is visible as a broken instance chain | set at enrolment |
 | Device signing key | Ed25519 | wrapped by the at-rest key | enrolment signed and countersigned with cards and anchored; compromise → revoked **from the last known-good anchor onward**, later segments flagged |
 | Per-case anchoring key | Ed25519 | wrapped by the case DEK, certified by the device key | lifetime = case |
 | Per-entry Rekor key | ECDSA P-256 | ephemeral, certified by the per-case key | one entry |
@@ -468,7 +474,7 @@ Specs live in `docs/formats/`.
 - **Escrow gate:** a case can't capture unless it has **n ≥ 3 share holders with attested cards**. Solo operation still needs three escrow holders.
 - **Disposal = crypto-shredding:**
   1. Destroy the case KEK: rewrite the keystore without it under a **new keystore key in a new TPM NV index**, then undefine the old index. Old keystore copies on flash or in the ext4 journal are useless without the old NV key.
-  2. **Retire the escrow:** share holders rotate their card's decryption subkey in a disposal ceremony (on-card generation, new attestation, `KEY_ENROLLED` signed and countersigned). The desktop app re-wraps each holder's shares for the **other, live** cases to the new subkey first.
+  2. **Retire the escrow:** share holders rotate their card's decryption subkey in a disposal ceremony (on-card generation, new attestation, `KEY_ENROLLED` signed and countersigned). The desktop app first re-wraps, to the new subkey, each holder's shares for the **other, live** cases **and the holder's copy of the at-rest card half** (§8.8), so the holder can still unlock the host.
   3. Write a `DISPOSED` tombstone, signed and countersigned, to the instance chain.
 
   **When disposal is complete:** with a 2-of-n escrow, the escrow is dead as soon as **at most one** holder still has the old subkey. Disposal is therefore complete after **n − 1** rotations. If that isn't reached within a **hard deadline** (default 30 days, set from the case's legal requirements), the backup operator **prunes** every snapshot containing the case store or escrow file (restic `forget`/`prune` by the repository owner), and the prune is recorded. Reports show "pending" with the deadline until then.
@@ -532,7 +538,7 @@ Specs live in `docs/formats/`.
 | 5.4.1 | minimise handling; account for changes | read-only originals; signed `CHANGE`/`EPOCH` | E | `original_never_opened_rw` |
 | 5.4.2 | identification, volatility | inventory with serials; volatility class per source | R | `inventory_snapshot` |
 | 5.4.3 | collect vs acquire | item records; exclusions with reasons | R/P | `exclusion_needs_reason` |
-| 5.4.4 | least intrusive | **whole-instance passive** (§8.2), read-back verified | E | `on_state_all_passive` (HIL: zero scan requests from dongle, monitor adapter and ears; mesh muted) |
+| 5.4.4 | least intrusive | **whole-instance passive** (§8.2), read-back verified | E | `on_state_all_passive` (HIL: zero scan requests and no BR/EDR responses from dongle, monitor adapter and ears; mesh muted) |
 | 5.4.5 | preservation, confidentiality | chains, anchors, encryption at rest, holds | E | `tamper_detected`, `case_data_encrypted_at_rest`, `no_evidence_in_monitor_db` |
 | 6.1 | chain of custody | card-signed case + instance chains | E | `custody_signatures_verify` |
 | 6.2, 6.9 | site, packaging, transport | checklists | P/R | — |
@@ -582,13 +588,13 @@ The capabilities that enable following one person are watchlists, arrive/leave a
 
 **The operator is usually the only admin**, so in-app limits are **not** a control against them. The design aims at **accountability and friction**, and states the remaining risk:
 - **Built-in limits in signed releases:** at most 25 active watches, expiry ≤ 90 days, a reason required. Raising them needs a custom build, which no longer matches a published validation report and shows as "modified build" in About, in exports and in evidence reports.
-- **Misuse audit** in the **anchored instance chain:** watches, alerts, merges, IRK imports, replays of one device. Deleting it is detectable because of the anchors. Exports and site federation carry an "audit summary" header.
+- **Misuse audit** in the **hash-chained instance chain:** watches, alerts, merges, IRK imports, replays of one device. In monitor mode (and in all of v3.0) it is **hash-chained only**: an operator with root can delete or rewrite it undetectably. It becomes tamper-evident only once evidence mode anchors the instance chain (v3.2). Exports and site federation carry an "audit summary" header.
 - **IRK import:** a warning, a declaration of ownership or consent, audited, encrypted, never returned by the API.
 - **Federation:** watches and IRKs **never** leave the instance.
 - **Remaining risk, documented:** a determined sole operator with a custom build can stalk. BlueWatch cannot prevent that. It can only make it visible in anything that is shared.
 
 ### 10.2 Operator safety
-- **Seizure:** keys are never stored unwrapped. `bluewatch lock` (CLI and tray) drops the at-rest key and DEKs from memory and stops capture. Unlocking needs the TPM **and** a DEFR/DES card (§8.8). Case data can also be recovered by two share holders (§8.9).
+- **Seizure:** keys are never stored unwrapped. `bluewatch lock` (CLI and tray) drops the at-rest key and DEKs from memory, revokes the keyring copy (§8.2) and stops capture. On evidence hosts, unlocking needs the TPM **and** a DEFR/DES card (§8.8); monitor-only hosts use the keyfile provider (ADR-024). Case data can also be recovered by two share holders (§8.9).
 - **Sources:** briefing notes and authority fields are encrypted case data. A minimal-attribution guide is in the docs.
 - **Coercion:** out of scope for software. No duress codes or hidden volumes, which would weaken the evidential claim.
 
@@ -619,7 +625,7 @@ Python is not patched. Parity tests exclude these explicitly.
 | S3 | in-memory sessions, never purged | `server.py:264,435` | §6 |
 | S4 | over-the-air strings via `innerHTML` (~98 uses vs ~83 escapes) | `webapp/templates.py` | Leptos escaping; CSP |
 | S5 | no CSRF protection / cookie flags | `server.py` | §6 |
-| S6 | secrets and IRKs in plaintext | `db.py` | §8.9 at-rest key |
+| S6 | secrets and IRKs in plaintext | `db.py` | at-rest key provider (ADR-024) |
 | S7 | UI + metrics on 0.0.0.0 over HTTP | `daemon.py:131`, `prometheus.py:93` | §6 |
 | C1 | naive local `datetime.now()` | many | `UtcMs` |
 | C2 | unsupervised `create_task` | `daemon.py` | supervisor |
@@ -666,7 +672,7 @@ Python is not patched. Parity tests exclude these explicitly.
 
 ### 12.3 Weekly / monthly
 - **Weekly HIL:**
-  - evidence dongle, monitor adapter and ears all passive (reference sniffer)
+  - evidence dongle, monitor adapter and ears all passive, LE and BR/EDR (reference sniffer)
   - re-acquire races
   - mesh mute verified on real nodes
   - capture-loss regression
@@ -733,7 +739,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | Phase | Content | Weeks |
 |---|---|---|
 | **v3.0** | | |
-| P0 | workspace, PR gate, ADRs, sandboxed exporter; **spikes**: dongle ownership in the auto-off window with `bluewatch-hci` (§4), **TPM 2.0 on Pi (SPI module): driver built in, IMA quote, hierarchy lock, NV policy**, Pi 3 budget, per-route wasm budget, reproducible daemon build, STREAM crate decision, Meshtastic/MeshCore no-TX, remote-admin, Bluetooth/Wi-Fi-off settings over serial; YubiKey OpenPGP attestation; **TSA survey** (two qualifying TSAs); Sigstore usage confirmation | 6 |
+| P0 | workspace, PR gate, ADRs, sandboxed exporter; **spikes**: dongle ownership in the auto-off window with `bluewatch-hci` (§4), **TPM 2.0 on Pi (SPI module): driver built in, IMA quote, hierarchy lock, NV policy**, Pi 3 budget, per-route wasm budget, reproducible daemon build, STREAM crate decision, Meshtastic/MeshCore no-TX, remote-admin, Bluetooth/Wi-Fi-off settings over serial; OpenPGP on-card attestation (YubiKey; search for a second attestable family); **TPM on x86** (firmware platformAuth, PCR 0–9 / `boot_aggregate` checks); **EK certificate present** on each listed SPI TPM module; **TSA survey** (two qualifying TSAs); Sigstore usage confirmation, **including whether Rekor v2 serves witness-cosigned checkpoints** | 7 |
 | P1 | `bw-model`, `bw-decode`, fuzz targets | 4 |
 | P2 | `bw-store` (SQLCipher), v1 schema, importer | 4 |
 | P3 | sensors, `bw-core` (outbound policy), ear agent; Pi 3 soak gate | 8 |
@@ -744,7 +750,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | Q | nightly/HIL infrastructure, E2E | 3 |
 | D | docs, TUF/apt/signing, release process | 3 |
 | R | beta, shadow, cutover | 2 |
-| | subtotal 59 wk × 1.3 | **≈ 77 wk (~18 mo)** |
+| | subtotal 60 wk × 1.3 | **≈ 78 wk (~18 mo)** |
 | **v3.1** | mobile (native client + channel bridge, pinning), WebKit E2E, visual regression | 5 × 1.3 ≈ **6.5 wk** |
 | **v3.2** | | |
 | E1 | master switch, whole-instance passive (monitor stop, ear dongles, mesh no-TX read-back), preflight, cases, roles, two-person rule, pre-authorised resume policy (no reboot resume), TPM hierarchy lock, IMA quote, two-half at-rest unlock | 5 |
@@ -757,7 +763,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | E8 | evidence UI pages + desktop card flows | 4 |
 | E9 | validation dossier with capture-loss measurements, DPIA, SOP, legal review, HIL evidence tests | 4 |
 | | subtotal 39 wk × 1.3 | **≈ 51 wk (~11.5 mo)** |
-| **Total** | | **≈ 134 wk (~31 months)**; at 60 % contingency ≈ 165 wk (~38 months) |
+| **Total** | | **≈ 135 wk (~31 months)**; at 60 % contingency ≈ 166 wk (~38 months) |
 
 ---
 
@@ -775,7 +781,8 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | Rekor v2 / TUF client friction | `bw-anchor` built against staging early (E4); recorded fixtures |
 | TSA certificate expiry before trial ends | OCSP/CRL capture; yearly re-timestamping |
 | Evidence challenged in court | time intervals instead of points; two-person rule; card signatures; measured capture loss; attribution limits in Annex B; external legal review |
-| Smartcard availability and UX | two supported card families; virtual card in tests; desktop and CLI flows |
+| Smartcard availability and UX | D9 may mean a **single vendor** (YubiKey 5); P0 searches for a second attestable family, else the single-vendor risk is accepted and recorded; virtual card in tests; desktop and CLI flows |
+| TPM wiped by booting other media on a Pi | denial of service only; escrow recovery from backups; broken instance chain visible (§8.8) |
 | Product misused for stalking | §10.1 limits, anchored audit, documented remaining risk |
 | GDPR exposure | legal-basis gate, privacy defaults, DPIA, external review |
 | Pi 3 too weak | P0 budget; P3 soak gate; Pi 4 minimum for evidence mode if needed (ADR) |
@@ -786,7 +793,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 
 ## 16. Next steps
 
-1. Record ADRs 001–023, with D1–D3 as 013–015 and D5–D10 as 018–023; decide D4.
+1. Record ADRs 001–024, with D1–D3 as 013–015, D5–D10 as 018–023 and the at-rest key provider as 024; decide D4.
 2. Create the workspace, the PR gate and the `justfile`.
 3. P0 spikes: dongle ownership on Pi 3/4 (all exit criteria in §4), TPM 2.0 (built-in driver, IMA quote, hierarchy lock, NV policy), YubiKey attestation, mesh over serial, Pi 3 budget, per-route wasm budget, reproducible daemon build, mesh no-TX settings, STREAM crate, TSA survey.
 4. Contact the Sigstore public-good operators about the planned use and volume.
@@ -843,7 +850,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
   - Meshtastic/MeshCore: remote admin disabled, no-TX read back every 60 s
   - TSA accuracy: token field, or 1 s only under ETSI EN 319 421 policy OID `0.4.0.2023.1.1`
   - Estimate ~31 months.
-- **Rev 9 (this):** review 7, blockers only (8). Maintainer decisions D8–D10. Last paper revision; the rest goes to the P0 spikes. Changes:
+- **Rev 9:** review 7, blockers only (8). Maintainer decisions D8–D10. Changes:
   - no automatic reboot resume on any host (D8); at-rest key = TPM half + card half; the Pi secure-boot/IMA sealing design removed
   - running build attested by a TPM quote over the IMA log, checked by `verify`; never self-reported
   - TPM platform hierarchy disabled at every boot; owner/lockout auth set; NV index with policy read/delete; no claim about physical erasure inside the chip
@@ -851,3 +858,12 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
   - Ethernet or cellular uplink only, declared as an emitter (D10); mesh nodes over serial with Bluetooth and Wi-Fi off; set → reboot → read back at ARMING
   - dongle takeover corrected (bind in `HCI_AUTO_OFF`, power-off + rebind on `EBUSY`); monitor and ear adapters powered by address because `AutoEnable` is global
   - ears verify drand BLS themselves; ears without a beacon for > 10 min are excluded
+- **Rev 10 (this, final paper revision):** review 8, blockers only (6 plan fixes, 2 P0 additions). Paper review closed; P0 starts. Changes:
+  - TPM keystore index owner-created and deleted with owner auth (policy-delete indices need the platform hierarchy); x86 firmware-held platformAuth accepted; Pi `TPM2_Clear` by alternate boot stated as a denial of service with escrow recovery
+  - build quote verification defined (EK cert, AK activation, nonce, x86 PCR 0–9); labels firmware-rooted / kernel-reported (Pi) / self-reported (ears)
+  - at-rest key provider (ADR-024): keyfile for monitor mode and v3.0, TPM + card on evidence hosts with `PRAGMA rekey` at enrolment
+  - unlocked at-rest key in the `bluewatch` kernel keyring, so daemon crashes can resume automatically
+  - misuse audit scoped: hash-chained only until evidence mode anchors it
+  - monitor adapter powered off while ON; ear adapters BR/EDR off; HIL checks BR/EDR
+  - P0 additions: Rekor witness cosignatures, second attestable card family, x86 TPM host, EK certificates on SPI modules; disposal ceremony re-wraps the at-rest card half
+  - Estimate ~31 months (P0 6 → 7 wk)
