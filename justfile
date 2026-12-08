@@ -45,6 +45,10 @@ golden:
     tools/golden/run_sandboxed.sh
     git diff --exit-code --stat tests/golden
 
+# Reproducible release build (spike S08); prints the sha256.
+repro pkg="bluewatch" target="aarch64-unknown-linux-musl":
+    tools/repro/build.sh {{pkg}} {{target}}
+
 # --- Developer helpers ---------------------------------------------------------------------
 
 fmt:
