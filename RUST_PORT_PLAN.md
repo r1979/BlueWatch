@@ -412,7 +412,7 @@ Specs live in `docs/formats/`.
 
 **Rekor specifics:**
 - Endpoints and log keys come from Sigstore's **TUF `signing_config` / trusted root**, never a hard-coded URL. Shard rotation is handled.
-- Inclusion proofs are verified. Checkpoints are stored and checked for consistency (from tiles) with the last stored checkpoint. **If** the public instance serves witness cosignatures (P0 confirmation), cosigned checkpoints are stored too and split views are detectable through the cosigners; otherwise no split-view claim is made.
+- Inclusion proofs are verified. Checkpoints are stored and checked for consistency (from tiles) with the last stored checkpoint. Production checkpoints already carry witness cosignatures (S11); they are stored. Split views are claimed detectable **only once Sigstore publishes its witness trust policy (M-of-N) in TUF**, and only against that policy; until then no split-view claim is made (ADR-018).
 - Checkpoints are used only to verify this case's own inclusion proofs. Entries are unlinkable by design, so the log is **not** used to look for other chains (D5).
 - **P0 task:** confirm acceptable use and volume with the Sigstore public-good operators (there is no SLA). If refused: two independent TSAs, with no public log, under a new ADR.
 
@@ -457,7 +457,7 @@ Specs live in `docs/formats/`.
   SQLite triggers only guard against accidents.
 - **Encryption at rest (ADR-011):** the case DEK (unwrapped through the case KEK) → HKDF →
   - the **SQLCipher raw key** (case DB, WAL, journals)
-  - the **segment key**: XChaCha20-Poly1305 in the STREAM construction (online AE: nonce prefix + chunk counter + last-chunk flag), 64 KB chunks, each holding whole records. RustCrypto's `aead::stream` was removed in aead 0.6, so ADR-011 either pins a maintained STREAM crate or specifies a ~100-line in-house construction with published test vectors; decided in P0
+  - the **segment key**: XChaCha20-Poly1305 in the STREAM construction (online AE: nonce prefix + chunk counter + last-chunk flag), 64 KB chunks, each holding whole records. from the maintained RustCrypto `aead-stream` crate (`StreamBE32`), decided in P0 spike S09 (ADR-011)
 
   **Crash mid-segment:** recovery keeps every chunk that authenticates, discards the partial chunk, seals the segment as `truncated`, and writes a `GAP` record with the missing range. A missing final-chunk flag means "unsealed", which is always reported and never treated as complete.
 - **Controls beyond encryption at rest:**
