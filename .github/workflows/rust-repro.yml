@@ -1,0 +1,48 @@
+name: Rust reproducible build
+
+# Pre-release gate from RUST_PORT_PLAN.md §12.4 (spike S08): the daemon built on two
+# different hosts (Linux and macOS) must have the same sha256.
+on:
+  push:
+    tags: ['v*']
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          targets: aarch64-unknown-linux-musl
+      - id: hash
+        run: |
+          set -euo pipefail
+          tools/repro/build.sh bluewatch aarch64-unknown-linux-musl | tee hash.txt
+          cut -d' ' -f1 hash.txt > sha256-${{ matrix.os }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sha256-${{ matrix.os }}
+          path: sha256-${{ matrix.os }}.txt
+
+  compare:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sha256-*
+          merge-multiple: true
+      - run: |
+          set -euo pipefail
+          cat sha256-*.txt
+          test "$(sort -u sha256-*.txt | wc -l)" -eq 1

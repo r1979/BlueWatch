@@ -1,0 +1,67 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "bins/*"]
+# Throwaway P0 spike prototypes; not part of the product or the PR gate.
+exclude = ["spikes/*"]
+
+[workspace.package]
+version = "3.0.0-alpha.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/r1979/BlueWatch"
+
+[workspace.dependencies]
+# Internal crates. Allowed directions are enforced by tools/check_deps.py (plan §2.3).
+bw-model = { path = "crates/bw-model" }
+bw-decode = { path = "crates/bw-decode" }
+bw-store = { path = "crates/bw-store" }
+bw-hci = { path = "crates/bw-hci" }
+bw-radio-ble = { path = "crates/bw-radio-ble" }
+bw-radio-wifi = { path = "crates/bw-radio-wifi" }
+bw-radio-sdr = { path = "crates/bw-radio-sdr" }
+bw-mesh = { path = "crates/bw-mesh" }
+bw-net = { path = "crates/bw-net" }
+bw-core = { path = "crates/bw-core" }
+bw-auth = { path = "crates/bw-auth" }
+bw-card = { path = "crates/bw-card" }
+bw-anchor = { path = "crates/bw-anchor" }
+bw-evidence = { path = "crates/bw-evidence" }
+bw-server = { path = "crates/bw-server" }
+bw-client = { path = "crates/bw-client" }
+bw-ui-core = { path = "crates/bw-ui-core" }
+bw-ui = { path = "crates/bw-ui" }
+bw-app = { path = "crates/bw-app" }
+
+# External crates: versions are pinned here only; crates opt in with `workspace = true`.
+proptest = "1"
+serde_json = "1"
+
+# Workspace lints (plan §12.1). bw-hci repeats this table with `unsafe_code = "allow"`;
+# tools/check_lints.py keeps both in sync.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_crate_dependencies = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+allow_attributes_without_reason = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+let_underscore_must_use = "deny"
+cast_possible_truncation = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

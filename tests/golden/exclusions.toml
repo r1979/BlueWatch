@@ -1,0 +1,9 @@
+# Golden cases the Rust port must NOT reproduce (plan §11: 2.1 issues not to be ported).
+# Each entry names the fixture file, the 1-based line, the plan issue id and the reason.
+# Empty until the first parity run in P1 finds a case.
+#
+# [[exclude]]
+# file = "classifier.jsonl"
+# line = 42
+# issue = "C3"
+# reason = "..."

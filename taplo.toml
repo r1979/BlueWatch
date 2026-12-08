@@ -1,0 +1,7 @@
+include = ["Cargo.toml", "crates/**/*.toml", "bins/**/*.toml", "*.toml"]
+exclude = ["pyproject.toml", "target/**"]
+
+[formatting]
+align_entries = false
+column_width = 100
+reorder_keys = false

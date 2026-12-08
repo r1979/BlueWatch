@@ -1,0 +1,12 @@
+[package]
+name = "bw-store"
+description = "SQLite storage (SQLCipher build) via rusqlite and refinery: one writer thread plus a read pool."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

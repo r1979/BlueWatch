@@ -1,0 +1,12 @@
+[package]
+name = "bw-mesh"
+description = "Meshtastic protobuf (feature meshtastic, GPL-3) and MeshCore codec; node role control over serial."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "bw-client"
+description = "Typed API client (reqwest on native targets, fetch on wasm)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

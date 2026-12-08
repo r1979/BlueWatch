@@ -35,3 +35,10 @@ CLAUDE.md
 
 # Private developer notes -- never commit, never push
 DEVELOPER.md
+
+# Rust
+/target/
+**/*.profraw
+lcov.info
+spikes/*/target/
+spikes/*/dist/

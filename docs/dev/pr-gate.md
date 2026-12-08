@@ -1,0 +1,17 @@
+# PR gate status
+
+The blocking PR gate from `RUST_PORT_PLAN.md` §12.1, and when each part becomes active.
+Run it locally with `just pr` (install tools with `just tools`).
+
+| Check | Recipe | Active from |
+|---|---|---|
+| rustfmt, taplo, typos | `fmt-check`, `toml-check`, `typos` | P0 (now) |
+| clippy `-D warnings` with deny list, rustdoc `-D warnings` | `lint` | P0 (now) |
+| cargo-deny | `deny` | P0 (now) |
+| dependency direction, bw-hci lint sync, TODO issue numbers | `structure` | P0 (now) |
+| nextest + doctests | `test` | P0 (now) |
+| line coverage ≥ 80 % (binaries excluded) | `coverage` | P0 (now); per-crate floors as crates gain code |
+| fuzz smoke 30 s per touched parser | — | P1, with the first decoder |
+| migration tests | — | P2 |
+| OpenAPI diff | — | P4, with the first route |
+| `leptosfmt`, `wasm-bindgen-test`, Playwright smoke, per-route size budgets | — | U1–U3 |
