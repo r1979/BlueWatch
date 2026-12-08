@@ -1,6 +1,6 @@
 # BlueWatch → Rust: port plan
 
-Status: proposal, revision 6. Four independent reviews are folded in (Appendix A). Maintainer decisions D1–D3 are taken and D4 is open (§0.2).
+Status: proposal, revision 7. Five independent reviews are folded in (Appendix A). Maintainer decisions D1–D3 are taken and D4 is open (§0.2).
 Baseline: BlueWatch 2.1.0 (`dfb225d`), Python.
 
 ---
@@ -27,8 +27,8 @@ Baseline: BlueWatch 2.1.0 (`dfb225d`), Python.
 |---|---|---|
 | **v3.0** | Rust backend, `/api/v1` + SSE, Leptos web UI, Tauri desktop, auth (roles, TOTP, WebAuthn where possible), misuse controls, import from 2.1 | ~17 months |
 | **v3.1** | Tauri mobile (remote mode) | ~1.5 months |
-| **v3.2** | Evidence mode, anchoring, validation dossier | ~10 months |
-| **Total** | | **~29 months** (~36 months at 60 % contingency; with bus factor 1, 30 % is the optimistic case) |
+| **v3.2** | Evidence mode, anchoring, validation dossier | ~11 months |
+| **Total** | | **~30 months** (~37 months at 60 % contingency; with bus factor 1, 30 % is the optimistic case) |
 
 ### 0.2 Maintainer decisions (each recorded as an ADR)
 | # | Decision | ADR |
@@ -70,7 +70,7 @@ Sizes are approximate (`wc -l`, `grep`).
 6. **Schema:** clean v1 + forward-only numbered migrations, each tested from empty and from the previous release.
 7. **Config:** one typed struct, validated once, with a digest.
 8. **Feature flags:** at most two, `meshtastic` (GPL-3) and `forensic`, with all combinations tested. Fakes instead of flags.
-9. **Unsafe:** `forbid` except in `bw-hci` (audited, `// SAFETY:` on every block).
+9. **Unsafe and privilege:** `forbid` except in `bw-hci` (audited, `// SAFETY:` on every block). `bw-hci` runs only inside the separate `bluewatch-hci` helper process, the only process with `CAP_NET_ADMIN` (§4).
 10. **No orphan TODOs:** every `TODO`/`FIXME` carries an issue number. No `#[allow]` without a reason.
 11. **Expiry for temporary code:** `bluewatch-import` ships through v3.2 and is removed in v3.3, aligned with Python 2.1 availability (§13).
 12. **Budgets** can only be loosened by an ADR.
@@ -105,7 +105,8 @@ crates/
   bw-app        Tauri v2 shell
 bins/
   bluewatch          daemon + server
-  bluewatch-ear      remote ear agent (bw-hci passive capture when it has a dongle)
+  bluewatch-ear      remote ear agent (passive capture through its own bluewatch-hci helper when it has a dongle)
+  bluewatch-hci      privileged helper: owns the evidence dongle (CAP_NET_ADMIN only, no root), streams H4 frames over a Unix socket
   bluewatch-import   2.1 → v1 importer (removed in v3.3)
 ```
 
@@ -152,12 +153,13 @@ Facts:
 | Monitor | built-in or any | bluetoothd + `bw-radio-ble` |
 | Evidence | dedicated dongle from the supported list | `bw-hci`, user channel held for the whole time ON |
 
-**Taking the dongle away from bluetoothd:** at ARMING, `bw-hci` takes the dongle (identified by USB serial) through this sequence:
-1. mgmt power-off.
-2. Immediate user-channel bind, retried with a bounded backoff.
-3. Verify ownership: mgmt index gone, bind held.
+**Taking the dongle away from bluetoothd (default mechanism, confirmed or replaced in P0):**
+1. The dongle (by USB vendor/product/serial) is **unbound from `btusb`**, so the kernel's mgmt interface and bluetoothd no longer see it.
+2. It is rebound to `btusb` by the privileged `bluewatch-hci` helper, and the helper immediately opens the user channel on the new index **before any power-on**.
+3. Ownership is verified: bluetoothd lists no such adapter, and the user channel is held.
 
-A udev rule tags supported dongles so that bluetoothd's auto-enable doesn't fight back. The P0 spike chooses the final mechanism, including the option of unbinding the device from mgmt at kernel or udev level.
+- **Fallback mechanism:** BlueZ `main.conf` `AutoEnable=false` on the host, plus mgmt power-off, plus bind with bounded retry. With `AutoEnable=true` (the BlueZ default), bluetoothd may re-power the adapter between power-off and bind, and the bind is then refused. ARMING refuses to start if neither mechanism is in place.
+- **Privilege model:** `bluewatch-hci` is a small process (systemd unit with `AmbientCapabilities=CAP_NET_ADMIN`, `NoNewPrivileges`, no root, its own user). It owns the USB unbind/rebind (through a narrow udev/sysfs permission set up by the installer) and the user-channel socket. It streams H4 frames plus timestamps to the daemon over a Unix socket and accepts only scan-start and scan-stop commands. The daemon itself holds no capabilities.
 
 **Scan configuration:**
 - passive
@@ -172,7 +174,7 @@ A udev rule tags supported dongles so that bluetoothd's auto-enable doesn't figh
 **P0 spike exit criteria** (Pi 3 + Pi 4, ≥ 2 dongle models, ≥ 1 BT 5):
 - passive capture with duplicate filtering off, legacy and extended
 - **zero scan requests** from the dongle, verified by a reference sniffer
-- clean re-acquire after kill -9, USB re-plug and bluetoothd restart, with no race (100 iterations)
+- clean re-acquire after kill -9 of the helper, USB re-plug and bluetoothd restart, with the default mechanism and the fallback, and no race (100 iterations each)
 - capture loss measured against the reference sniffer (the method in §8.12)
 
 ---
@@ -201,7 +203,8 @@ A udev rule tags supported dongles so that bluetoothd's auto-enable doesn't figh
   - Roles: `admin`, `operator`, `viewer`; v3.2 adds `defr`, `des`, `assessor`.
 - **DEFR actions (v3.2):** arming, disarming, epochs, custody signatures and key enrolment need an **OpenPGP card** (ADR-016).
   - Records are signed by the card itself. FIDO2 is login-only, because it can't sign arbitrary records or wrap keys.
-  - Card operations run in the **desktop app or the CLI** (PC/SC). The web UI only shows these actions; it can't perform them.
+  - **Signing surfaces:** the desktop app (PC/SC) and the CLI on the Pi itself or any Linux host (`pcscd`). **Mobile does not sign** (no PC/SC on Tauri mobile; NFC OpenPGP is not planned). The web UI only shows these actions.
+  - **Countersigning** happens on any signing surface. A pending action waits up to 15 min for the countersignature, then lapses.
 - **Clients:**
   - Web: `SameSite=Strict; HttpOnly; Secure` cookies.
   - Apps and API: scoped, revocable bearer tokens.
@@ -246,12 +249,19 @@ Sources: ISO/IEC 27037:2012 (cl. 5–7, Annex B), `biblio/ISO27037_DigitalEviden
 ### 8.1 Scope, claims, threat model
 - 27037 guides **people and procedures**. BlueWatch publishes a **support matrix** (§8.11) and never claims to be "compliant".
 - BlueWatch is a **live acquisition tool for wireless sources** (cl. 7.2).
-- **Integrity:** provable up to the last external anchor. Root on the device can alter what is not anchored yet (window ≤ 5 min, §8.7).
-- **Time:** device timestamps are **claims**. Each anchored batch of records gets a **time interval**:
-  - **Not earlier than:** the time of the public **beacon** included in the anchor (a drand round; §8.7). Data that commits to a beacon can't have been created before the beacon existed.
-  - **Not later than:** the TSA `genTime + accuracy`. A TSA that does not state `accuracy` isn't accepted.
-  - Rekor provides public transparency, not time. Rekor v2 has no per-entry timestamps.
-  - Reports state the interval per segment, never a single point in time.
+- **What anchors prove, and what they don't:**
+  - Anchors prove that the chain **existed in its anchored form by time T**, and that it was not changed afterwards.
+  - They **do not prove the capture is genuine.** Root on the device holds the unwrapped signing keys in memory, so it can fabricate plausible records in real time, or keep two chains and anchor both.
+  - The defences are procedural (device custody, the two-person rule, sealing the device) and detective:
+    - **Fork detection:** TSA tokens are private, so a second chain becomes visible only through Rekor. Rekor runs every 30 min, so the **fork-detection window is 30 min**.
+    - **Tamper window:** data not yet anchored can be altered for up to 5 min (the TSA cadence).
+
+    Both windows are stated in every report and in Annex B.
+- **Time:** device timestamps are **claims**. Each record gets a **time interval**:
+  - **Not earlier than:** the time of the last **`BEACON` record before it in the same chain** (§8.5). A beacon record carries a verified drand round, so every chain element after it was formed after that round. **Payload content could still have been prepared in advance**, and reports say so.
+  - **Not later than:** the TSA `genTime + accuracy` of the first anchor covering the record. Accuracy comes from the token or, if the token lacks it, from the admin-pinned policy table (§8.7).
+  - Rekor provides public transparency, not time.
+  - Reports state the interval per record range, never a single point in time.
 - **Seizure and coercion:** §10.2. **Procedural:** physical security, competence, legal authority.
 
 ### 8.2 Master switch and two-person control
@@ -265,8 +275,8 @@ States: `OFF` → `ARMING` → `ON` → `DISARMING` → `OFF`, plus `SUSPENDED`.
 | Monitor BLE adapter | **discovery and GATT stopped** (adapter idle). Monitor views show "paused by evidence mode" |
 | Linux ears | must capture passively with their own dongle (`bw-hci`). Ears with active discovery only are **paused** and listed |
 | Wi-Fi | RX-only monitor interface; managed-mode scanning (probe requests) stopped |
-| Meshtastic nodes | set to role `CLIENT_MUTE` with rebroadcast `NONE`, read back and verified at ARMING; otherwise disconnected and listed |
-| MeshCore | repeat and adverts disabled, verified; otherwise disconnected |
+| Meshtastic nodes | **`lora.tx_enabled=false`** set and read back at ARMING. Mute roles only stop forwarding; the node would still send NodeInfo, position, telemetry and replies. If it can't be set, the node is disconnected and listed |
+| MeshCore | a no-TX setting is set and read back if the firmware offers one (confirmed in P0). Otherwise the node is **disconnected** (adverts off still answers requests and sends ACKs) |
 | SDR | receive only (already) |
 | mDNS (LAN) | active queries stopped |
 | ESP32 | excluded |
@@ -300,11 +310,20 @@ If any step fails, the switch stays `OFF`.
 - clock trust is lost
 - a component leaves passive configuration (e.g. a mesh node re-enables relaying)
 
-Leaving `SUSPENDED` needs a signed and countersigned record with the cause and the resolution.
+Leaving `SUSPENDED`:
+- **Pre-authorised resume policy:** signed and countersigned **at ARMING**, so unattended deployments are possible. Under it, the instance resumes **by itself** when the cause clears, if all of these hold:
+  - the cause is one of: anchoring outage, clock loss, reboot or crash
+  - the suspension lasted ≤ 6 h (configurable, maximum 24 h)
+  - selfcheck, preflight and clock pass again
+  - at most 3 automatic resumes per 24 h
+
+  Each automatic resume writes `GAP` + `RESUMED` records referencing the policy, and reports list them.
+- **Other causes, or outside the policy:** integrity disagreement, a component leaving passive configuration, or any condition beyond the policy limits need a signed and countersigned record with the cause and the resolution.
+- **Reboot on a Pi without TPM:** the at-rest key needs the boot passphrase. For unattended deployments, the preflight requires a TPM2-capable board or a network-unlock option (Tang/Clevis, through the outbound policy). Otherwise the policy can't cover reboots, and ARMING says so.
 
 **Weakening settings** are refused while ON. An override is a signed `CHANGE` record.
 
-**Interfaces:** `/api/v1/forensic` (state, read-only for web), SSE `forensic_state`, CLI and desktop for card actions, metric gauge.
+**Interfaces:** `/api/v1/forensic` (state, read-only for web), SSE `forensic_state`, CLI and desktop for card actions (signing surfaces §6), metric gauge.
 
 ### 8.3 Cases
 - **Fields:** UUID, title, authority, legal basis, purpose, jurisdiction profile, DEFR/DES, **expiry**, minimisation filters, briefing notes.
@@ -324,6 +343,7 @@ Specs live in `docs/formats/`.
 
 ### 8.5 Integrity (hash layer, over plaintext)
 - **Record:** `h_i = SHA-256("bw.rec.v1" ‖ CBOR_canonical{prev, seq, ts_utc, ts_mono, boot_id, sensor_id, payload})`. Computed over **plaintext**, one chain per sensor, head written in the same transaction.
+- **`BEACON` records:** the latest verified drand round is written into **every sensor chain** every 30 s and at every segment start, hashed like any other record. Missing beacons (drand unreachable) are recorded as `GAP` records and widen the lower bound.
 - **Segment** (per sensor, 5 min or 64 MB): a Merkle tree over the record hashes. The manifest holds the root, first and last head, record count, and the SHA-256 of the **plaintext** canonical segment serialisation. It is signed with the device key.
 - **Session root:** a Merkle tree over the segment-manifest hashes.
 - **Encryption is a separate layer below** (§8.9). Hashes never depend on ciphertext, so re-encryption for export doesn't change them.
@@ -343,15 +363,15 @@ Specs live in `docs/formats/`.
 
 `A = SHA-256("bw.anchor.v1" ‖ CBOR{instance_id_hash, seq, beacon: {drand round, signature}, rekor_checkpoint: {origin, size, root}, session_root, heads: [(sensor_id, head)]})`
 
-- **Beacon:** the latest **drand** round (League of Entropy, verified with its public key), which gives the lower time bound. It also includes the latest verified Rekor checkpoint.
+- **Beacon in the anchor:** the latest verified **drand** round and Rekor checkpoint. They prove only when the anchor was formed. The per-record lower bound comes from the `BEACON` records **inside the chains** (§8.5).
 - **The preimage is private.** It contains plaintext chain heads and identifiers and stays in the case store and bundle. Only `A` and a signature become public. No HMAC blinding: the preimage is never published.
 
 **Two anchors:**
 
 | Anchor | What is submitted | Cadence | Purpose |
 |---|---|---|---|
-| RFC 3161 TSA | `A`, with nonce and `certReq=true`; the response is checked for nonce, digest and policy; `accuracy` required | every **5 min** while new data exists, at every seal, at `MODE_OFF` | upper time bound; integrity anchor; **max unanchored window = 5 min** |
-| Sigstore Rekor (v2, hashedrekord) | `A` signed with a **fresh ECDSA P-256 key per entry** | every **30 min** while new data exists, and at seal and `MODE_OFF`. **No idle heartbeat.** At most 48 entries a day per instance | public transparency; fork detection |
+| RFC 3161 TSA | `A`, with nonce and `certReq=true`; the response is checked for nonce, digest and policy. Accuracy comes from the token's `accuracy` field, or else from the **admin-pinned policy table** (policy OID → declared accuracy, from the TSA's practice statement), recorded in `ANCHOR_ENROLLED`. A TSA with neither is refused | every **5 min** while new data exists, at every seal, at `MODE_OFF` | upper time bound; integrity anchor; **max unanchored window = 5 min** |
+| Sigstore Rekor (v2, hashedrekord) | `A` signed with a **fresh ECDSA P-256 key per entry** | every **30 min** while new data exists, and at seal and `MODE_OFF`. **No idle heartbeat.** At most 48 entries a day per instance | public transparency; **fork detection within 30 min** (§8.1) |
 
 **Unlinkability and its limits:**
 - Each Rekor entry uses a new key. The certificate chain (per-entry key ← per-case anchoring key ← device key) lives only in the bundle.
@@ -369,6 +389,8 @@ Specs live in `docs/formats/`.
 - The drand chain key is pinned in the release.
 - A DEFR confirms all three at enrolment, with an `ANCHOR_ENROLLED` record signed and countersigned with cards.
 
+**TSA selection:** P0 surveys real tokens from candidate TSAs (qualified eIDAS and others) for the `accuracy` field, policy OIDs and rate terms. At least **two qualifying TSAs** (primary + fallback) must be named before E4.
+
 **Outage:** retry, then a fallback TSA. Beyond the window, the switch goes to `SUSPENDED` with an `ANCHOR_GAP` record. A Rekor outage alone does not suspend; it is recorded, and the time bound still comes from the TSA.
 
 **Integrity disagreement** (a proof or consistency failure, or a head that doesn't extend the last anchored head): `SUSPENDED`, an alarm, then a signed and countersigned `EPOCH` record that references the last good anchor and the conflict. Reports list epochs and alarms.
@@ -381,12 +403,13 @@ Specs live in `docs/formats/`.
 ### 8.8 Keys
 | Key | Type | Where | Lifecycle |
 |---|---|---|---|
-| Instance at-rest key | 256-bit | systemd-creds (TPM2) or boot passphrase | rotated by re-wrapping |
+| Instance at-rest key | 256-bit | systemd-creds with TPM2 where the board has one; **on a stock Pi (no TPM), a boot passphrase or network unlock (Tang/Clevis)** | rotated by re-wrapping |
 | Device signing key | Ed25519 | wrapped by the at-rest key | enrolment signed and countersigned with cards and anchored; compromise → revoked **from the last known-good anchor onward**, later segments flagged |
 | Per-case anchoring key | Ed25519 | wrapped by the case DEK, certified by the device key | lifetime = case |
 | Per-entry Rekor key | ECDSA P-256 | ephemeral, certified by the per-case key | one entry |
 | DEFR / DES / assessor key | Ed25519 or P-256 signing + ECDH decryption subkey, **on an OpenPGP card** | card | enrolled by an admin with in-person fingerprint check, signed and countersigned; **revocation list** in the anchored instance chain |
-| Case DEK | 256-bit | wrapped by the at-rest key **and** by each assigned DEFR's card ECDH key (recovery) | destroyed at disposal |
+| Case KEK | 256-bit, one per case | only in the **case keystore**: a small file **excluded from every backup and replica**, re-encrypted under a fresh keystore key at every disposal | destroyed at disposal |
+| Case DEK | 256-bit | stored only **wrapped by the case KEK**. Recovery copy: the KEK-wrapped DEK **wrapped again** by each assigned DEFR's card ECDH key. The card never wraps the raw DEK | destroyed with the KEK |
 
 ### 8.9 Custody, audit, encryption at rest, disposal
 - **Custody events:**
@@ -397,9 +420,9 @@ Specs live in `docs/formats/`.
   - **Instance chain:** keys, enrolments, revocations, `DISPOSED` tombstones, the audit trail and the **misuse audit** (§10).
 
   SQLite triggers only guard against accidents.
-- **Encryption at rest (ADR-011):** the case DEK → HKDF →
+- **Encryption at rest (ADR-011):** the case DEK (unwrapped through the case KEK) → HKDF →
   - the **SQLCipher raw key** (case DB, WAL, journals)
-  - the **segment key**: XChaCha20-Poly1305 STREAM in 64 KB chunks, each chunk holding whole records
+  - the **segment key**: XChaCha20-Poly1305 in the STREAM construction (online AE: nonce prefix + chunk counter + last-chunk flag), 64 KB chunks, each holding whole records. RustCrypto's `aead::stream` was removed in aead 0.6, so ADR-011 either pins a maintained STREAM crate or specifies a ~100-line in-house construction with published test vectors; decided in P0
 
   **Crash mid-segment:** recovery keeps every chunk that authenticates, discards the partial chunk, seals the segment as `truncated`, and writes a `GAP` record with the missing range. A missing final-chunk flag means "unsealed", which is always reported and never treated as complete.
 - **Controls beyond encryption at rest:**
@@ -413,7 +436,13 @@ Specs live in `docs/formats/`.
 
   Memory, the screen and manual copying are out of scope.
 - **Hold:** until case expiry; renewal is an explicit event.
-- **Disposal = crypto-shredding:** destroy every wrapped copy of the DEK, including the card-wrapped copies (deleted from the store), and write a `DISPOSED` tombstone. Replicas and backups hold only ciphertext.
+- **Disposal = crypto-shredding:**
+  1. Destroy the case **KEK**.
+  2. Re-encrypt the case keystore under a **fresh keystore key**, so the old keystore pages left on flash by wear-levelling are useless without the old keystore key, which is also destroyed.
+  3. Write a `DISPOSED` tombstone to the instance chain.
+
+  Every copy of the DEK (local, in backups and replicas, or card-wrapped) is wrapped by the KEK. Once the KEK is gone, none of them can be opened, even with the at-rest key or a DEFR card.
+  - **Remaining risk, stated:** someone who copied the **keystore before disposal** *and* holds the keystore key at that time could still recover the data. The keystore is never backed up and is held on the device only; physical custody of the device is procedural.
   - **Public anchors remain:** the Rekor and TSA digests are permanent but reveal nothing without the destroyed preimage. The DPIA states this.
   - **Exported bundles** are outside the operator's control.
 
@@ -439,7 +468,7 @@ Specs live in `docs/formats/`.
   - custody
   - items acquired and excluded
   - methods and tools (build hash, validation report, measured capture-loss rate for the hardware set)
-  - anchoring providers and **time intervals**
+  - anchoring providers, **time intervals**, the 5-min tamper window and the 30-min fork-detection window, and the statement that anchors prove existence, not genuineness
   - epochs, alarms and gaps
   - single-person or two-person operation
   - **attribution limits:** random and rotating MACs, RPAs without IRKs, no SCAN_RSP. A MAC is not a person or a device owner.
@@ -651,7 +680,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
   2. 2-week shadow run next to Python.
   3. Stable.
 - **Rollback:** non-destructive import, so Python 2.1 can run on the original DB again; data since cutover is lost to it. Python 2.1 stays installable (not maintained) until v3.3.
-- **Backup:** SQLCipher online backup of the monitor DB; ciphertext replication of evidence stores (restic append-only); `bluewatch verify` after restore. The yearly `renew-timestamps` job (§8.7) is part of operations.
+- **Backup:** SQLCipher online backup of the monitor DB; ciphertext replication of evidence stores (restic append-only), **never including the case keystore** (§8.8); `bluewatch verify` after restore. The yearly `renew-timestamps` job (§8.7) is part of operations.
 - **Docs (mdBook):**
   - user guide
   - operator SOP
@@ -671,7 +700,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | Phase | Content | Weeks |
 |---|---|---|
 | **v3.0** | | |
-| P0 | workspace, PR gate, ADRs, sandboxed exporter; **spikes**: dongle ownership and races (§4), Pi 3 budget, per-route wasm budget, reproducible daemon build; Sigstore usage confirmation | 4 |
+| P0 | workspace, PR gate, ADRs, sandboxed exporter; **spikes**: dongle ownership via btusb unbind/rebind and `bluewatch-hci` (§4), Pi 3 budget, per-route wasm budget, reproducible daemon build, STREAM crate decision, Meshtastic/MeshCore no-TX settings; **TSA survey** (two qualifying TSAs); Sigstore usage confirmation | 5 |
 | P1 | `bw-model`, `bw-decode`, fuzz targets | 4 |
 | P2 | `bw-store` (SQLCipher), v1 schema, importer | 4 |
 | P3 | sensors, `bw-core` (outbound policy), ear agent; Pi 3 soak gate | 8 |
@@ -682,20 +711,20 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 | Q | nightly/HIL infrastructure, E2E | 3 |
 | D | docs, TUF/apt/signing, release process | 3 |
 | R | beta, shadow, cutover | 2 |
-| | subtotal 57 wk × 1.3 | **≈ 74 wk (~17 mo)** |
+| | subtotal 58 wk × 1.3 | **≈ 75 wk (~17 mo)** |
 | **v3.1** | mobile (native client + channel bridge, pinning), WebKit E2E, visual regression | 5 × 1.3 ≈ **6.5 wk** |
 | **v3.2** | | |
-| E1 | master switch, whole-instance passive (monitor stop, ear dongles, mesh mute read-back), preflight, cases, roles, two-person rule | 4 |
-| E2 | raw log, chains, segments, Merkle, chunked encryption, truncated-seal recovery | 4 |
+| E1 | master switch, whole-instance passive (monitor stop, ear dongles, mesh no-TX read-back), preflight, cases, roles, two-person rule, pre-authorised resume policy, Tang/Clevis unlock | 5 |
+| E2 | raw log, chains, `BEACON` records, segments, Merkle, chunked encryption, truncated-seal recovery | 4 |
 | E3 | `bw-hci` evidence capture (legacy + extended), radio guard, ear passive capture | 3 |
 | E4 | `bw-anchor`: RFC 3161 + CMS validation + OCSP/CRL, Rekor v2 + TUF signing_config + cosigned checkpoints, drand, fallbacks, outage/epoch policy, renew-timestamps | **6** |
 | E5 | `bw-card` (OpenPGP card signing, ECDH unwrap, enrolment, revocation), clock trust | 3 |
-| E6 | at-rest hierarchy, SQLCipher case stores, crypto-shredding, holds | 3 |
+| E6 | at-rest hierarchy, case keystore (KEK, re-encryption at disposal), SQLCipher case stores, crypto-shredding, holds | 4 |
 | E7 | bundles, Annex B, verify/import, cross-architecture replay | 4 |
 | E8 | evidence UI pages + desktop card flows | 4 |
 | E9 | validation dossier with capture-loss measurements, DPIA, SOP, legal review, HIL evidence tests | 4 |
-| | subtotal 35 wk × 1.3 | **≈ 46 wk (~10.5 mo)** |
-| **Total** | | **≈ 126 wk (~29 months)**; at 60 % contingency ≈ 155 wk (~36 months) |
+| | subtotal 37 wk × 1.3 | **≈ 48 wk (~11 mo)** |
+| **Total** | | **≈ 130 wk (~30 months)**; at 60 % contingency ≈ 160 wk (~37 months) |
 
 ---
 
@@ -703,7 +732,9 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 
 | Risk | Mitigation |
 |---|---|
-| Dongle ownership races, controller quirks | P0 exit criteria (§4); supported dongle list |
+| Dongle ownership races, controller quirks | btusb unbind/rebind via `bluewatch-hci`; fallback `AutoEnable=false`; P0 exit criteria (§4); supported dongle list |
+| No TSA with usable accuracy | P0 survey; policy-OID accuracy table; two named TSAs before E4 |
+| Unattended site stuck in SUSPENDED | pre-authorised resume policy; TPM2 or network unlock for reboots |
 | UI rewrite larger than planned | 16 wk budgeted; `bw-ui-core` first; parity checklist; Python remains the product |
 | Sigstore public instance refuses or limits use | P0 confirmation; ≤ 48 entries/day; fallback ADR: two TSAs |
 | Rekor v2 / TUF client friction | `bw-anchor` built against staging early (E4); recorded fixtures |
@@ -722,7 +753,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 
 1. Record ADRs 001–017, with D1–D3 as 013–015; decide D4.
 2. Create the workspace, the PR gate and the `justfile`.
-3. P0 spikes: dongle ownership on Pi 3/4 (all exit criteria in §4), Pi 3 budget, per-route wasm budget, reproducible daemon build.
+3. P0 spikes: dongle ownership on Pi 3/4 (all exit criteria in §4), Pi 3 budget, per-route wasm budget, reproducible daemon build, mesh no-TX settings, STREAM crate, TSA survey.
 4. Contact the Sigstore public-good operators about the planned use and volume.
 5. Sandboxed fixture exporter; port `rpa`, `advdecode` and `classifier` with fuzz targets for the first green parity run.
 
@@ -735,7 +766,7 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
 - **Rev 4:** single consistent text. Review 2: 18 findings.
 - **Rev 5:** review 3, 23 findings: dedicated dongle, exact encryption scope, trust roots, misuse section, GDPR gate, TUF.
 - **Rev 5.1:** maintainer decisions D1–D3 (mobile kept; TSA + Rekor; evidence mode unconditional).
-- **Rev 6 (this):** review 4, 20 findings.
+- **Rev 6:** review 4, 20 findings.
   - **Blockers fixed:**
     - FIDO2 can't sign records or wrap keys, so DEFR keys move to OpenPGP cards (signing + ECDH unwrap); FIDO2 is login-only.
     - The time model becomes an **interval**: drand beacon in the preimage (lower bound), TSA `genTime + accuracy` (upper bound); Rekor carries no time.
@@ -757,3 +788,13 @@ HIL, 72 h Pi 3 soak, install/upgrade, real 2.1 import, reproducible daemon build
     - Ear clock exclusion threshold.
     - Owners by role.
     - Estimate: U3 16 wk, E4 6 wk, total ~29 months.
+- **Rev 7 (this):** review 5, blockers only (7). Verdict was "not ready for P0"; all seven are addressed:
+  - per-record lower time bound from `BEACON` records inside the chains; payload pre-computation stated
+  - anchors prove existence, not genuineness; 5-min tamper window and **30-min fork-detection window** (Rekor kept at 30 min) stated in reports and Annex B
+  - Meshtastic `lora.tx_enabled=false` with read-back; MeshCore no-TX or disconnect
+  - crypto-shredding fixed with a per-case KEK in a never-backed-up keystore, re-encrypted at disposal; cards wrap only KEK-wrapped blobs; remaining risk stated; no-TPM Pi handled (passphrase or Tang/Clevis)
+  - TSA accuracy from token or admin-pinned policy table; P0 TSA survey; two named TSAs before E4
+  - dongle ownership via btusb unbind/rebind in a `bluewatch-hci` helper with `CAP_NET_ADMIN` only; fallback `AutoEnable=false`
+  - signing surfaces named (desktop, CLI on Pi/Linux; mobile does not sign); **pre-authorised resume policy** for unattended sites
+  - STREAM construction decided in P0 (aead 0.6 removed `aead::stream`)
+  - Estimate ~30 months.
