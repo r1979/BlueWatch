@@ -1,0 +1,12 @@
+[package]
+name = "bw-ui-core"
+description = "UI view-models, independent of the rendering framework."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

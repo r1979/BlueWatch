@@ -1,0 +1,15 @@
+[package]
+name = "bw-model"
+description = "DTOs and domain types (serde, no I/O)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "bw-radio-ble"
+description = "BlueZ over D-Bus (bluer): monitor-mode discovery, GATT probe, adapter power by address."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "bw-radio-wifi"
+description = "nl80211 via neli; receive-only monitor capture."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

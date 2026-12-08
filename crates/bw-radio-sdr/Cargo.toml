@@ -1,0 +1,12 @@
+[package]
+name = "bw-radio-sdr"
+description = "Supervisors for rtl_433, rtl_power and hackrf."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

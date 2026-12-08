@@ -1,0 +1,19 @@
+# Phase 0 spikes
+
+Spikes from `RUST_PORT_PLAN.md` §14 and §16. Each file has the setup, procedure and exit criteria; the **Result** section is filled in when the spike runs. A spike that fails its exit criteria leads to an ADR or a plan change before P1.
+
+| Spike | Topic | Needs hardware | Status |
+|---|---|---|---|
+| [S01](s01.md) | Evidence dongle ownership and passivity | yes | not run |
+| [S02](s02.md) | TPM 2.0 on Raspberry Pi (SPI module) | yes | not run |
+| [S03](s03.md) | TPM on x86 and EK certificates | yes | not run |
+| [S04](s04.md) | OpenPGP cards with on-card key attestation | yes | not run |
+| [S05](s05.md) | Meshtastic and MeshCore over serial, no TX | yes | not run |
+| [S06](s06.md) | Pi 3 resource budget | yes | not run |
+| [S07](s07.md) | Per-route wasm budget | no | not run |
+| [S08](s08.md) | Reproducible daemon build | no | not run |
+| [S09](s09.md) | STREAM construction for chunked AEAD | no | not run |
+| [S10](s10.md) | TSA survey | no | not run |
+| [S11](s11.md) | Sigstore public-good confirmation | no | not run |
+| [S12](s12.md) | Key survives a daemon restart | yes | not run |
+| [S13](s13.md) | Sandboxed fixture exporter | no | not run |
