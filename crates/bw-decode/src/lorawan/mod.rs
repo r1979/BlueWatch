@@ -187,7 +187,7 @@ impl OperatorWatch {
 fn round_rssi(x: f64) -> Option<i64> {
     let r = x.round_ties_even();
     #[expect(clippy::cast_possible_truncation, reason = "range checked just above")]
-    (r.is_finite() && r.abs() < 9.2e18).then(|| r as i64)
+    (r.is_finite() && r.abs() < 9.2e18).then_some(r as i64)
 }
 
 #[cfg(test)]
