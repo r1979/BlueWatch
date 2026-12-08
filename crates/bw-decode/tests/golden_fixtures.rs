@@ -9,6 +9,7 @@
 use aes as _;
 use bw_model as _;
 use proptest as _;
+use regex as _;
 use thiserror as _;
 
 use std::fs;
@@ -164,5 +165,76 @@ mod advdecode_parity {
             "{} cases, {decoded} decoded",
             rows.len()
         );
+    }
+}
+
+mod classifier_parity {
+    use super::load;
+    use bw_decode::classify::{ClassifyInput, classify_device_detail};
+    use serde_json::{Value, json};
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn opt_u32(v: &Value) -> Option<u32> {
+        v.as_u64().map(|n| u32::try_from(n).unwrap())
+    }
+
+    #[test]
+    fn every_classifier_case_matches_python() {
+        let rows = load("classifier.jsonl");
+        let mut outputs = std::collections::BTreeSet::new();
+        for row in &rows {
+            assert_eq!(row["fn"], "classify_device_detail");
+            let input = &row["input"];
+            let mfg: Vec<(u16, Vec<u8>)> = input["manufacturer_data"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .map(|(k, v)| {
+                            (
+                                u16::from_str_radix(&k[2..], 16).unwrap(),
+                                hex(v.as_str().unwrap()),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let svc: Vec<(String, Vec<u8>)> = input["service_data"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .map(|(k, v)| (k.clone(), hex(v.as_str().unwrap())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let uuids: Vec<String> = input["service_uuids"]
+                .as_array()
+                .map(|a| a.iter().map(|u| u.as_str().unwrap().to_owned()).collect())
+                .unwrap_or_default();
+            let got = classify_device_detail(&ClassifyInput {
+                vendor: input["vendor"].as_str(),
+                name: input["name"].as_str(),
+                service_uuids: &uuids,
+                device_class: opt_u32(&input["device_class"]),
+                manufacturer_data: &mfg,
+                appearance: opt_u32(&input["appearance"]),
+                service_data: &svc,
+                mac: input["mac"].as_str(),
+            });
+            let got = json!([
+                got.device_type.as_str(),
+                got.confidence.map(bw_model::Confidence::as_str),
+                got.reason
+            ]);
+            assert_eq!(got, row["output"], "input: {input}");
+            outputs.insert(got.to_string());
+        }
+        assert!(rows.len() >= 5000, "{} cases", rows.len());
+        assert!(outputs.len() >= 200, "{} distinct outputs", outputs.len());
     }
 }

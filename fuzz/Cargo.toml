@@ -14,6 +14,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 bw-decode = { path = "../crates/bw-decode" }
+bw-model = { path = "../crates/bw-model" }
 arbitrary = { version = "1", features = ["derive"] }
 
 [[bin]]
@@ -26,6 +27,13 @@ bench = false
 [[bin]]
 name = "adv_decode"
 path = "fuzz_targets/adv_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "classify"
+path = "fuzz_targets/classify.rs"
 test = false
 doc = false
 bench = false

@@ -24,14 +24,24 @@ struct Input {
 
 fuzz_target!(|input: Input| {
     let pick = |i: u8, n: usize| usize::from(i) % n;
-    let mut mfg: Vec<(u16, Vec<u8>)> =
-        input.mfg.into_iter().map(|(i, v)| (COMPANIES[pick(i, COMPANIES.len())], v)).collect();
+    let mut mfg: Vec<(u16, Vec<u8>)> = input
+        .mfg
+        .into_iter()
+        .map(|(i, v)| (COMPANIES[pick(i, COMPANIES.len())], v))
+        .collect();
     if let Some(c) = input.raw_company {
         mfg.push((c, vec![0; 7]));
     }
-    let svc: Vec<(String, Vec<u8>)> =
-        input.svc.into_iter().map(|(i, v)| (UUIDS[pick(i, UUIDS.len())].to_owned(), v)).collect();
-    let uuids: Vec<String> = input.uuids.iter().map(|&i| UUIDS[pick(i, UUIDS.len())].to_owned()).collect();
+    let svc: Vec<(String, Vec<u8>)> = input
+        .svc
+        .into_iter()
+        .map(|(i, v)| (UUIDS[pick(i, UUIDS.len())].to_owned(), v))
+        .collect();
+    let uuids: Vec<String> = input
+        .uuids
+        .iter()
+        .map(|&i| UUIDS[pick(i, UUIDS.len())].to_owned())
+        .collect();
     let adv = Advert {
         manufacturer_data: &mfg,
         service_data: &svc,

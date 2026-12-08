@@ -16,3 +16,4 @@ extend-exclude = [
 [default.extend-words]
 # Domain terms
 hci = "hci"
+flor = "flor" # rtl_433 "Nice-Flor-s" remote

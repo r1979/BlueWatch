@@ -25,4 +25,6 @@ doc-valid-idents = [
   "MiBeacon",
   "SwitchBot",
   "ThermoPro",
+  "CoreBluetooth",
+  "BodyWorn",
 ]

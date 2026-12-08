@@ -7,6 +7,7 @@
 
 pub mod adv;
 mod bytes;
+pub mod classify;
 pub mod rpa;
 mod sensor;
 

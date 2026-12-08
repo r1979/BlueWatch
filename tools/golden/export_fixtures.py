@@ -232,6 +232,10 @@ def export_classifier(cls, src: str, rng: random.Random) -> list[dict]:
         args = dict(vendor=None, name=None, service_uuids=None, device_class=None,
                     manufacturer_data=None, appearance=None, service_data=None, mac=None)
         args.update(kw)
+        # Python gets the same (sorted) key order the JSON encoding gives the Rust side.
+        for key in ("manufacturer_data", "service_data"):
+            if args[key] is not None:
+                args[key] = dict(sorted(args[key].items()))
         out = cls.classify_device_detail(**args)
         enc = dict(args, manufacturer_data=enc_mfg(args["manufacturer_data"]),
                    service_data=enc_svc(args["service_data"]))
@@ -248,7 +252,160 @@ def export_classifier(cls, src: str, rng: random.Random) -> list[dict]:
     for w in words:
         case(name=w)
         case(vendor=w, mac=rng.choice(macs))
+    classifier_targeted(cls, case, rng)
     return rows
+
+
+def classifier_targeted(cls, case, rng: random.Random) -> None:
+    """Cases aimed at every branch of classify_device_detail (the mined corpus above hits
+    few of them: most need a specific byte, name shape or combination)."""
+    from bluewatch import fastpair_models, rtl433, sigtypes
+    rb = lambda n: bytes(rng.getrandbits(8) for _ in range(n))  # noqa: E731
+    fe2c = uuid16(0xFE2C)
+
+    # Fast Pair: every 7th registry entry, unknown IDs, wrong lengths, dashless keys.
+    for i, mid in enumerate(sorted(fastpair_models._MODELS)):
+        if i % 7 == 0:
+            case(service_data={fe2c: bytes.fromhex(mid)})
+    for v in (b"\x00\x00\x00", rb(2), rb(4), b""):
+        case(service_data={fe2c: v})
+    case(service_data={"0000FE2C00001000800000805F9B34FB": bytes.fromhex(sorted(fastpair_models._MODELS)[3])})
+
+    # Samsung VD family, every class nibble; the Samsung service-data UUID.
+    for cl in range(16):
+        case(manufacturer_data={0x0075: bytes([0x42, 0x04, (rng.getrandbits(4) << 4) | cl]) + rb(3)})
+    case(manufacturer_data={0x0075: bytes([0x42, 0x04])})
+    case(service_data={uuid16(0xFD69): rb(5)})
+
+    # Remote ID, DULT, Find Hub.
+    for v in (bytes([0x0D]) + rb(25), bytes([0x0C]) + rb(5), b""):
+        case(service_data={uuid16(0xFFFA): v})
+    for v in (rb(1), rb(2), rb(8)):
+        case(service_data={uuid16(0xFCB2): v})
+    for frame in (0x40, 0x41, 0x42):
+        for n in (21, 22, 33, 34, 23):
+            case(service_data={uuid16(0xFEAA): bytes([frame]) + rb(n - 1)})
+
+    # mDNS and pseudo-UUIDs from the other radios.
+    for cat in sorted(cls._MDNS_HAP_TYPES) + ["unknowncat"]:
+        case(service_uuids=[f"hap-category:{cat}", "_hap._tcp"], name="Thing.local")
+    for svc in ("_ipp._tcp", "_esphome._tcp", "_meshtastic._tcp", "_IPP._tcp", "_airplay._tcp",
+                "_raop._tcp", "_spotify-connect._tcp", "_googlecast._tcp", "_yandexio._tcp",
+                "_smb._tcp", "_ssh._tcp", "_http._tcp"):
+        for nm in (None, "Living-Room-AppleTV", "HomePod mini", "Jo's MacBook Pro", "iMac",
+                   "studio mac14,2 x", "Mac Mini", "nas"):
+            case(service_uuids=[svc], name=nm)
+    for tag in sorted(cls._WIFI_TAG_TYPES) + ["nonsense"]:
+        case(service_uuids=[f"wifi-sig:{tag}"])
+        case(service_uuids=[f"wifi-sig:{tag}", "wifi-sig:pwnagotchi"])
+        case(service_uuids=[f"wifi-sig:{tag}", "wifi-sig:hidden-cam-ssid", "wifi-sig:car-ssid"])
+    case(service_uuids=["lorawan-operator"])
+    case(service_uuids=["ble-sig:malformed"])
+
+    # Addresses: OUIs, separators, case, macOS UUIDs and Python int() quirks.
+    for mac in ("0C:FA:22:00:11:22", "80-e1-26-00-11-22", "12:20:13:aa:bb:cc", "B4:1E:52:01:02:03",
+                "00:25:DF:01:02:03", "b4-1e-52-01-02-03", "460649E9-2306-1FF2-1272-A8D9B9D9143D",
+                " 0x5A:11:22:33:44:55", "-2:11", "5_A:11", "5__A:11", "zz:11", "", "4E", "+6:00"):
+        for vendor in (None, "Apple, Inc.", "Flock Safety"):
+            case(mac=mac, vendor=vendor)
+            case(mac=mac, vendor=vendor, name="Flock-1234")
+
+    # Surveillance clue combinations.
+    names = ["Flock", "FLCK_cam", "flockcam", "Penguin-123456", "fs-abcd", "FS Ext Battery", "Axon Body 3",
+             "axon-x", "BodyWorn remote", "falcon", "My Flock thing", "1234567890", " Flock ", "Sparrows"]
+    for nm in names:
+        for extra in ({}, {"manufacturer_data": {0x09C8: rb(4)}}, {"manufacturer_data": {0x034D: rb(4)}},
+                      {"service_uuids": [uuid16(0x3100)]}, {"service_uuids": [uuid16(0x3101), "3500"]},
+                      {"service_uuids": [cls.FLOCK_GATT_SERVICE_UUID]}, {"service_uuids": ["fc81"]},
+                      {"mac": "B4:1E:52:01:02:03"}, {"mac": "00:25:DF:01:02:03"}):
+            case(name=nm, **extra)
+    for blob in (b"BWCDEVICE", b"BWCDEVICE"[::-1]):
+        case(manufacturer_data={0x1234: rb(2) + blob})
+        case(service_data={uuid16(0x1234): blob + rb(2)})
+    case(service_uuids=[uuid16(0x3200), uuid16(0x3201)])
+    case(service_uuids=[cls.FLOCK_GATT_SERVICE_UUID], mac="B4:1E:52:01:02:03")
+    case(manufacturer_data={0x09C8: rb(3)})
+
+    # Manufacturer data: each company-ID rule and payload decoder.
+    for cid in (0x0E29, 0x01AB, 0x10F9, 0x060C, 0x0D53, 0x03C2, 0x0B6B, 0x011B):
+        for p in (b"", b"\x08" + rb(4), rb(6)):
+            case(manufacturer_data={cid: p})
+    for p in (b"", rb(3), rb(2) + b"META_RB_GLASS" + rb(2)):
+        case(manufacturer_data={0x058E: p})
+    for cid in sorted(cls.SMART_LOCK_COMPANY_IDS | cls.SMART_HOME_COMPANY_IDS | cls.VEHICLE_OEM_COMPANY_IDS
+                      | cls.VEHICLE_TPMS_COMPANY_IDS):
+        case(manufacturer_data={cid: rb(4)})
+    for model in sorted(cls.DJI_DRONE_MODEL_IDS | cls.DJI_CAMERA_MODEL_IDS | cls.DJI_POWER_MODEL_IDS) + [999]:
+        case(manufacturer_data={0x08AA: model.to_bytes(2, "little") + rb(4)})
+    case(manufacturer_data={0x08AA: b"\x70"})
+    for kind in range(32):
+        case(manufacturer_data={0x0006: bytes([1, (rng.getrandbits(3) << 5) | kind]) + rb(3)})
+    case(manufacturer_data={0x0006: bytes([2, 1])})
+
+    # Apple Continuity: each message type, chains, truncation, iBeacon UUIDs.
+    tesla = bytes.fromhex(cls._TESLA_IBEACON_UUID_HEX)
+    aruba = bytes.fromhex(cls._ARUBA_IBEACON_UUID_HEX)
+    atrius = bytes.fromhex(cls._ATRIUS_IBEACON_UUID_HEX)
+    msgs = [bytes([0x12, 25]) + rb(25), bytes([0x07, 25, 0x05]) + rb(24), bytes([0x07, 25, 0x01, 0x0e, 0x20]) + rb(22),
+            bytes([0x03, 2]) + rb(2), bytes([0x06, 13]) + rb(13), bytes([0x08, 7]) + rb(4) + b"\x00\x07" + rb(1),
+            bytes([0x08, 7]) + rb(7), bytes([0x02, 21]) + tesla + rb(5), bytes([0x02, 21]) + aruba + rb(5),
+            bytes([0x02, 21]) + atrius + rb(5), bytes([0x02, 20]) + rb(20), bytes([0x10, 5]) + rb(5),
+            bytes([0x0C, 14]) + rb(14), bytes([0x09, 6]) + rb(6), bytes([0x16, 8]) + rb(8), bytes([0x10, 0]),
+            bytes([0x10, 9]) + rb(3)]
+    for m in msgs:
+        case(manufacturer_data={0x004C: m})
+        case(manufacturer_data={0x004C: bytes([0x0C, 2]) + rb(2) + m}, vendor="Apple, Inc.",
+             mac=rng.choice(["5A:11:22:33:44:55", "00:1A:7D:DA:71:13"]))
+    case(manufacturer_data={0x004C: b""}, vendor="Apple, Inc.", mac="00:1A:7D:DA:71:13")
+    case(vendor="Apple, Inc.", mac="5A:11:22:33:44:55")
+
+    # Service UUID patterns, as listed UUIDs and as service-data keys.
+    for pattern, _ in cls.SERVICE_UUID_PATTERNS:
+        u = (pattern + "0000100080000080" + "5f9b34fb")[:32] if len(pattern) < 32 else pattern
+        dashed = f"{u[:8]}-{u[8:12]}-{u[12:16]}-{u[16:20]}-{u[20:]}".upper()
+        case(service_uuids=[dashed])
+        case(service_data={u: rb(3)})
+    for u in sorted(sigtypes.SIG_UUID_TYPES):
+        case(service_uuids=[f"{u:04x}"])
+        case(service_data={uuid16(u): rb(2)})
+    for cid in sorted(sigtypes.SIG_COMPANY_TYPES) + list(cls.VENDOR_COMPANY_ID_MAP):
+        case(manufacturer_data={cid: rb(3)})
+        case(manufacturer_data={cid: rb(3), 0x0001: rb(1)}, name="nothing special")
+    for cat in range(64):
+        case(appearance=(cat << 6) | rng.getrandbits(6))
+    for major in range(32):
+        case(device_class=(rng.getrandbits(8) << 13) | (major << 8) | rng.getrandbits(8))
+
+    # Names: rule shapes, combinations with company IDs, Unicode and whitespace edges.
+    product = ["S60845be37d53334eC", "S60845BE37D53334EC", "S60845be37d53334eC\n", "tsTPMS_1", "FOBO Tyre",
+               "Insta360 GO 3S", "Swapfiets", "AP-a1b2c3d4e5f6", "ap-A1B2C3D4E5F6", "Polar H10 1A2B", "Polar OH1",
+               "Polar Vantage V2", "Polaroid", "HUAWEI P30", "SmartEyeglass", "MOVERIO BT-40", "RayNeo X2",
+               "Meta RB Display 12", "Quest", "Quest 3S", "Quest-abc", "Meta Quest Pro", "QuestX", "UV-PRO",
+               " UV-PRO ", "KHS-56BT-x", "ASB1a2B3c", "WM500_0A1F", "WM500_0a1f", "TD-H9 plus", "HC-05", "HM-10",
+               "JDY-08", "JDY-09", "MeshCore-abc", "My Meshtastic", "UVC G4 Instant", "Skydio X10", "HOVERAir X1",
+               "tello-ABC", "Holy Stone HS", "Skycontroller 4", "POWER2000", "P mesh", "lime-123", "lime-12a",
+               "Chipolo ONE", "moto tag", "Lockly Vision", "Kwikset", "Helium Hotspot", "Plaud NotePin",
+               "Fieldy", "iTAG", "iTAG\n", "iTAG\n\n", "ROVE R2-4K", "ROVEX", "ROVE", "Mazda3_SPL", "DL-0123456789",
+               "DL-012345678", "ET-2850 Series", "[TV] Samsung Q60", "QLED", "[LG_Washer]", "LG_Speaker",
+               "xreal air", "RNode 1A2b", "Burris_BTH", "PORKCHOP", "M5PORKCHOP v2", "ResMed AirSense",
+               "Ruuvi 1A2B", "ATC_A1B2C3", "TP357", "sps", "GVH5075_1234", "Aranet4 0A1B2",
+               "Jo's iPhone", "Galaxy Tab S9", "ThinkPad X1", "iMac", "Mi Band 8", "Buds2", "Echo Dot",
+               "Bedroom TV", "My Car", "Lexus key", "LaCrosse-TX141", "Somfy RTS", "KeeLoq remote",
+               "Wireless-MBus", "M-Bus meter", "ERT-SCM", "Neptune-R900", "efergy e2", "IDM",
+               "ıPHONE", "İPHONE", "STRASSE", "ΣΟΦΟΣ", "\u00a0iTAG", "\x1cUV-PRO", "", " "]
+    for nm in product:
+        case(name=nm)
+        case(name=nm, manufacturer_data={rng.choice([0x006B, 0x027D, 0x012D, 0x0040, 0x0BC6, 0x020F]): rb(4)},
+             service_uuids=[uuid16(0x1122), uuid16(0x1580)])
+    for pattern, _ in cls.VENDOR_PATTERNS:
+        case(vendor=pattern.upper(), mac=rng.choice(["5A:11:22:33:44:55", "00:1A:7D:DA:71:13", None]))
+    for prefix in rtl433.METER_MODEL_PREFIXES:
+        case(name=prefix.upper() + "x")
+    for t in cls.TWO_WAY_RADIO_SERVICE_UUIDS:
+        case(service_data={t: rb(2)})
+    for u in (0x3080, 0x3083, 0x308A):
+        case(service_uuids=[uuid16(u)])
+        case(service_data={f"{u:04X}": rb(1)})
 
 
 def main() -> int:

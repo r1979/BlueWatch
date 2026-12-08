@@ -4,7 +4,9 @@
 #![warn(missing_docs)]
 
 pub mod adv;
+mod device_type;
 mod time;
 
 pub use adv::AdvBlock;
+pub use device_type::{Confidence, DeviceType};
 pub use time::UtcMs;
