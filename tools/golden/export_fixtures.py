@@ -253,7 +253,97 @@ def export_classifier(cls, src: str, rng: random.Random) -> list[dict]:
         case(name=w)
         case(vendor=w, mac=rng.choice(macs))
     classifier_targeted(cls, case, rng)
+    classifier_helpers(cls, rows, rng)
     return rows
+
+
+def classifier_helpers(cls, rows: list, rng: random.Random) -> None:
+    """The other public classifier helpers: Remote ID, Apple activity, Samsung status,
+    the advert-shape fingerprint, UUID names and the rotation handover pick."""
+    rb = lambda n: bytes(rng.getrandbits(8) for _ in range(n))  # noqa: E731
+    fffa = uuid16(0xFFFA)
+
+    def row(fn, inp, out):
+        rows.append({"fn": fn, "input": to_json(inp), "output": to_json(out)})
+
+    def drone(payload):
+        svc = {fffa: payload}
+        rows.append({"fn": "decode_drone_remote_id", "input": {"service_data": enc_svc(svc)},
+                     "output": to_json(cls.decode_drone_remote_id(svc))})
+
+    serials = [p.encode() for p, _ in cls._DRONE_SERIAL_MAKERS] + [b"9999X", b"1581f"]
+    for _ in range(40):
+        for mt in range(7):
+            for n in (1, 2, 8, 10, 17, 18, 19, 20, 22, 25, 26):
+                msg = bytes([(mt << 4) | rng.getrandbits(4)]) + rb(n - 1)
+                drone(bytes([0x0D, rng.getrandbits(8)]) + msg)
+        uas = rng.choice(serials) + rb(rng.randint(0, 6)) + b"\x00" * rng.randint(0, 3)
+        uas = (b"  " if rng.random() < 0.2 else b"") + uas
+        drone(bytes([0x0D, 0, 0x00, (1 << 4) | rng.getrandbits(4)]) + (uas + rb(20))[:20] + rb(2))
+        loc = bytearray(rb(19)); loc[0] = 0x10
+        if rng.random() < 0.3:
+            loc[5:13] = bytes(8)
+        if rng.random() < 0.3:
+            loc[15:19] = b"\xff\xff\xff\xff"
+        drone(bytes([0x0D, 0]) + bytes(loc))
+        auth = bytearray(rb(8)); auth[0] = 0x20; auth[1] = rng.getrandbits(4) << 4 | rng.choice([0, 0, 1])
+        if rng.random() < 0.2:
+            auth[4:8] = bytes(4)
+        drone(bytes([0x0D, 0]) + bytes(auth))
+        sysm = bytearray(rb(rng.choice([10, 17, 18, 20, 24]))); sysm[0] = 0x40
+        sysm[1] = (rng.choice([0, 1, 2]) << 2) | rng.getrandbits(2)
+        if rng.random() < 0.3:
+            sysm[2:10] = bytes(8)
+        if len(sysm) >= 20 and rng.random() < 0.3:
+            sysm[18:20] = rng.choice([b"\x00\x00", b"\xff\xff"])
+        drone(bytes([0x0D, 0]) + bytes(sysm))
+    for p in (b"", b"\x0d", b"\x0d\x00", b"\x0c\x00\x00" + rb(20)):
+        drone(p)
+    rows.append({"fn": "decode_drone_remote_id", "input": {"service_data": None},
+                 "output": to_json(cls.decode_drone_remote_id(None))})
+
+    for _ in range(120):
+        msgs = [bytes([0x10, n]) + rb(n) for n in (rng.choice([0, 1, 2, 5]),)]
+        if rng.random() < 0.5:
+            msgs.insert(0, bytes([0x0C, 3]) + rb(3))
+        mfg = {0x004C: b"".join(msgs)}
+        rows.append({"fn": "decode_apple_activity", "input": {"manufacturer_data": enc_mfg(mfg)},
+                     "output": to_json(cls.decode_apple_activity(mfg))})
+    for cl in range(16):
+        for power in (0x01, 0x40, 0x80, 0x00, 0x41):
+            for head in (b"\x42\x04", b"\x42\x05"):
+                mfg = {0x0075: head + bytes([(rng.getrandbits(4) << 4) | cl, power]) + rb(2)}
+                rows.append({"fn": "decode_samsung_status", "input": {"manufacturer_data": enc_mfg(mfg)},
+                             "output": to_json(cls.decode_samsung_status(mfg))})
+    rows.append({"fn": "decode_samsung_status", "input": {"manufacturer_data": enc_mfg({0x0075: b"\x42\x04\x01"})},
+                 "output": to_json(cls.decode_samsung_status({0x0075: b"\x42\x04\x01"}))})
+
+    pool = [uuid16(0x180D), "0000180D-0000-1000-8000-00805F9B34FB", "fe2c", "FD6F", "180f",
+            "00000001-ba2a-46c9-ae49-01b0961f68bb", "6E400001-B5A3-F393-E0A9-E50E24DCCA9E", "1802", "fc6a",
+            "0000fd6f0000100080000080" + "5f9b34fb", "abcd", "hap-category:lock"]
+    for _ in range(150):
+        uu = rng.sample(pool, rng.randint(0, 4)) if rng.random() < 0.9 else None
+        mfg = {rng.choice([0x004C, 0x0006, 0x0075]): rb(2) for _ in range(rng.randint(0, 2))} or None
+        svc = {rng.choice(pool[:6]): rb(2) for _ in range(rng.randint(0, 2))} or None
+        app = rng.choice([None, 0, 64, 961])
+        if mfg:
+            mfg = dict(sorted(mfg.items()))
+        if svc:
+            svc = dict(sorted(svc.items()))
+        rows.append({"fn": "behavioral_fingerprint",
+                     "input": {"service_uuids": uu, "manufacturer_data": enc_mfg(mfg),
+                               "service_data": enc_svc(svc), "appearance": app},
+                     "output": cls.behavioral_fingerprint(uu, mfg, svc, app)})
+        rows.append({"fn": "get_uuid_names", "input": {"service_uuids": uu},
+                     "output": cls.get_uuid_names(uu)})
+
+    for _ in range(300):
+        cands = [{"gap_s": rng.choice([None, 0, rng.uniform(-30, 900), float(rng.randint(0, 600))]),
+                  "last_rssi": rng.choice([None, rng.randint(-100, -30)])} for _ in range(rng.randint(0, 4))]
+        new = rng.choice([None, rng.randint(-100, -30)])
+        got = cls.pick_rotation_match(cands, new)
+        idx = None if got is None else next(i for i, c in enumerate(cands) if c is got)
+        row("pick_rotation_match", {"candidates": cands, "new_rssi": new}, idx)
 
 
 def classifier_targeted(cls, case, rng: random.Random) -> None:

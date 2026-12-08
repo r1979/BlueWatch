@@ -5,8 +5,10 @@
 
 pub mod adv;
 mod device_type;
+pub mod live;
 mod time;
 
 pub use adv::AdvBlock;
 pub use device_type::{Confidence, DeviceType};
+pub use live::{AppleActivity, DroneRemoteId, SamsungStatus};
 pub use time::UtcMs;

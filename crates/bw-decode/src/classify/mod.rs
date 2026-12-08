@@ -10,7 +10,13 @@
 //! `set`, so with two conflicting categories its answer depends on the hash seed; here the
 //! first one in input order wins.
 
+mod helpers;
 mod tables;
+
+pub use helpers::{
+    RotationCandidate, behavioral_fingerprint, decode_apple_activity, decode_drone_remote_id,
+    decode_samsung_status, get_uuid_names, pick_rotation_match,
+};
 
 use std::sync::LazyLock;
 

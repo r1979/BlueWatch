@@ -27,4 +27,6 @@ doc-valid-idents = [
   "ThermoPro",
   "CoreBluetooth",
   "BodyWorn",
+  "AirDrop",
+  "AirPods",
 ]

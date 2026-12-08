@@ -188,8 +188,11 @@ mod classifier_parity {
     fn every_classifier_case_matches_python() {
         let rows = load("classifier.jsonl");
         let mut outputs = std::collections::BTreeSet::new();
+        let rows: Vec<_> = rows
+            .iter()
+            .filter(|r| r["fn"] == "classify_device_detail")
+            .collect();
         for row in &rows {
-            assert_eq!(row["fn"], "classify_device_detail");
             let input = &row["input"];
             let mfg: Vec<(u16, Vec<u8>)> = input["manufacturer_data"]
                 .as_object()
@@ -236,5 +239,125 @@ mod classifier_parity {
         }
         assert!(rows.len() >= 5000, "{} cases", rows.len());
         assert!(outputs.len() >= 200, "{} distinct outputs", outputs.len());
+    }
+}
+
+mod classifier_helpers_parity {
+    use super::load;
+    use bw_decode::classify::{
+        RotationCandidate, behavioral_fingerprint, decode_apple_activity, decode_drone_remote_id,
+        decode_samsung_status, get_uuid_names, pick_rotation_match,
+    };
+    use serde_json::Value;
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn mfg(v: &Value) -> Vec<(u16, Vec<u8>)> {
+        v.as_object()
+            .map(|m| {
+                m.iter()
+                    .map(|(k, v)| {
+                        (
+                            u16::from_str_radix(&k[2..], 16).unwrap(),
+                            hex(v.as_str().unwrap()),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn svc(v: &Value) -> Vec<(String, Vec<u8>)> {
+        v.as_object()
+            .map(|m| {
+                m.iter()
+                    .map(|(k, v)| (k.clone(), hex(v.as_str().unwrap())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn strings(v: &Value) -> Vec<String> {
+        v.as_array()
+            .map(|a| a.iter().map(|u| u.as_str().unwrap().to_owned()).collect())
+            .unwrap_or_default()
+    }
+
+    /// `{"$float": "1.5"}` back to a JSON number, recursively.
+    fn unfloat(v: &Value) -> Value {
+        match v {
+            Value::Object(m) if m.len() == 1 && m.contains_key("$float") => {
+                let f: f64 = m["$float"].as_str().unwrap().parse().unwrap();
+                serde_json::json!(f)
+            }
+            Value::Object(m) => {
+                Value::Object(m.iter().map(|(k, v)| (k.clone(), unfloat(v))).collect())
+            }
+            Value::Array(a) => Value::Array(a.iter().map(unfloat).collect()),
+            other => other.clone(),
+        }
+    }
+
+    fn number(v: &Value) -> Option<f64> {
+        unfloat(v).as_f64()
+    }
+
+    #[test]
+    fn every_classifier_helper_case_matches_python() {
+        let rows = load("classifier.jsonl");
+        let mut checked = std::collections::BTreeMap::<String, usize>::new();
+        for row in rows.iter().filter(|r| r["fn"] != "classify_device_detail") {
+            let input = &row["input"];
+            let fname = row["fn"].as_str().unwrap();
+            let got = match fname {
+                "decode_drone_remote_id" => {
+                    serde_json::to_value(decode_drone_remote_id(&svc(&input["service_data"])))
+                        .unwrap()
+                }
+                "decode_apple_activity" => {
+                    serde_json::to_value(decode_apple_activity(&mfg(&input["manufacturer_data"])))
+                        .unwrap()
+                }
+                "decode_samsung_status" => {
+                    serde_json::to_value(decode_samsung_status(&mfg(&input["manufacturer_data"])))
+                        .unwrap()
+                }
+                "behavioral_fingerprint" => serde_json::to_value(behavioral_fingerprint(
+                    &strings(&input["service_uuids"]),
+                    &mfg(&input["manufacturer_data"]),
+                    &svc(&input["service_data"]),
+                    input["appearance"]
+                        .as_u64()
+                        .map(|a| u32::try_from(a).unwrap()),
+                ))
+                .unwrap(),
+                "get_uuid_names" => {
+                    serde_json::to_value(get_uuid_names(&strings(&input["service_uuids"]))).unwrap()
+                }
+                "pick_rotation_match" => {
+                    let cands: Vec<RotationCandidate> = input["candidates"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|c| RotationCandidate {
+                            gap_s: number(&c["gap_s"]),
+                            last_rssi: c["last_rssi"].as_i64(),
+                        })
+                        .collect();
+                    serde_json::to_value(pick_rotation_match(&cands, input["new_rssi"].as_i64()))
+                        .unwrap()
+                }
+                other => panic!("unknown classifier fixture fn {other}"),
+            };
+            assert_eq!(got, unfloat(&row["output"]), "{fname} input: {input}");
+            *checked.entry(fname.to_owned()).or_default() += 1;
+        }
+        assert_eq!(checked.len(), 6, "{checked:?}");
+        assert!(checked.values().all(|&n| n >= 100), "{checked:?}");
     }
 }

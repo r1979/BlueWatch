@@ -181,6 +181,18 @@ def main() -> int:
               "Vendor-name substring -> type, first match wins.")
     pairs_str("SERVICE_UUID_PATTERNS", c.SERVICE_UUID_PATTERNS,
               "Normalized service-UUID substring -> type, first match wins.")
+    w("/// SIG 16-bit UUID -> short name as the registry gives it (sorted).")
+    w("pub(super) static SIG_UUID_NAMES: &[(u16, &str)] = &[")
+    for k, v in sorted(sigtypes.SIG_UUID_TYPES.items()):
+        w(f"    (0x{k:04X}, {s(v[1])}),")
+    w("];")
+    w("")
+    w("/// Normalized service-UUID substring -> display name, first match wins.")
+    w("pub(super) static SERVICE_UUID_NAMES: &[(&str, &str)] = &[")
+    for k, v in c.SERVICE_UUID_NAMES.items():
+        w(f"    ({s(k)}, {s(v)}),")
+    w("];")
+    w("")
     pairs_str("WIFI_TAG_TYPES", c._WIFI_TAG_TYPES.items(), "`wifi-sig:` tag -> type.")
     pairs_str("MDNS_HAP_TYPES", c._MDNS_HAP_TYPES.items(), "HomeKit `hap-category:` -> type.")
 
@@ -207,6 +219,12 @@ def main() -> int:
     set_str("METER_MODEL_PREFIXES", rtl433.METER_MODEL_PREFIXES, "`rtl_433` meter models.")
     set_str("TWO_WAY_RADIO_SERVICE_UUIDS", c.TWO_WAY_RADIO_SERVICE_UUIDS, "Radio accessories.")
     set_str("WIFI_HIGH_TAGS", sorted(c._WIFI_HIGH_TAGS), "Wi-Fi tags graded high.")
+    w("/// Remote ID serial-number prefix -> maker.")
+    w("pub(super) static DRONE_SERIAL_MAKERS: &[(&str, &str)] = &[")
+    for k, v in c._DRONE_SERIAL_MAKERS:
+        w(f"    ({s(k)}, {s(v)}),")
+    w("];")
+    w("")
     set_str("WIFI_LOW_TAGS", sorted(c._WIFI_LOW_TAGS), "Wi-Fi tags graded low.")
 
     # --- Regexes ----------------------------------------------------------------------------

@@ -2,7 +2,11 @@
 #![no_main]
 
 use arbitrary::Arbitrary;
-use bw_decode::classify::{ClassifyInput, classify_device_detail, surveillance_evidence};
+use bw_decode::classify::{
+    ClassifyInput, RotationCandidate, behavioral_fingerprint, classify_device_detail,
+    decode_apple_activity, decode_drone_remote_id, decode_samsung_status, get_uuid_names,
+    pick_rotation_match, surveillance_evidence,
+};
 use bw_model::DeviceType;
 use libfuzzer_sys::fuzz_target;
 
@@ -32,6 +36,8 @@ struct Input {
     appearance: Option<u32>,
     svc: Vec<(Option<u8>, String, Vec<u8>)>,
     mac: Option<String>,
+    rotation: Vec<(Option<f64>, Option<i64>)>,
+    new_rssi: Option<i64>,
 }
 
 fuzz_target!(|input: Input| {
@@ -59,6 +65,7 @@ fuzz_target!(|input: Input| {
         .into_iter()
         .map(|(i, raw, v)| (known(i, raw), v))
         .collect();
+    let (rotation, new_rssi) = (input.rotation, input.new_rssi);
     let input = ClassifyInput {
         vendor: input.vendor.as_deref(),
         name: input.name.as_deref(),
@@ -69,7 +76,19 @@ fuzz_target!(|input: Input| {
         service_data: &svc,
         mac: input.mac.as_deref(),
     };
+    let cands: Vec<RotationCandidate> = rotation
+        .iter()
+        .map(|&(gap_s, last_rssi)| RotationCandidate { gap_s, last_rssi })
+        .collect();
+    if let Some(i) = pick_rotation_match(&cands, new_rssi) {
+        assert!(i < cands.len());
+    }
     let got = classify_device_detail(&input);
+    let _ = decode_drone_remote_id(&svc);
+    let _ = decode_apple_activity(&mfg);
+    let _ = decode_samsung_status(&mfg);
+    let _ = behavioral_fingerprint(&uuids, &mfg, &svc, input.appearance);
+    let _ = get_uuid_names(&uuids);
     assert_eq!(
         got.confidence.is_none(),
         got.device_type == DeviceType::Unknown
