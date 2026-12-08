@@ -40,6 +40,11 @@ test:
 coverage:
     cargo llvm-cov nextest --workspace --all-features --locked --ignore-filename-regex '^.*/bins/' --fail-under-lines 80
 
+# Regenerate golden fixtures from Python 2.1 without network (spike S13).
+golden:
+    tools/golden/run_sandboxed.sh
+    git diff --exit-code --stat tests/golden
+
 # --- Developer helpers ---------------------------------------------------------------------
 
 fmt:

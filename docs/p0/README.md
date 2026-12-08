@@ -16,4 +16,4 @@ Spikes from `RUST_PORT_PLAN.md` §14 and §16. Each file has the setup, procedur
 | [S10](s10.md) | TSA survey | no | done (terms open) |
 | [S11](s11.md) | Sigstore public-good confirmation | no | partly done (operator contact open) |
 | [S12](s12.md) | Key survives a daemon restart | yes | not run |
-| [S13](s13.md) | Sandboxed fixture exporter | no | not run |
+| [S13](s13.md) | Sandboxed fixture exporter | no | done |
