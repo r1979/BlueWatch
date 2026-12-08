@@ -51,7 +51,8 @@ repro pkg="bluewatch" target="aarch64-unknown-linux-musl":
 
 # Fuzz smoke from the PR gate: every target for `secs` seconds (nightly + cargo-fuzz).
 fuzz-smoke secs="30":
-    cd fuzz && for t in $(cargo +nightly fuzz list); do cargo +nightly fuzz run "$t" -- -max_total_time={{secs}}; done
+    # Explicit host target: prebuilt cargo-fuzz binaries default to musl, where ASan cannot run.
+    cd fuzz && host="$(rustc +nightly -vV | sed -n 's/^host: //p')" && for t in $(cargo +nightly fuzz list); do cargo +nightly fuzz run --target "$host" "$t" -- -max_total_time={{secs}}; done
 
 # --- Developer helpers ---------------------------------------------------------------------
 
