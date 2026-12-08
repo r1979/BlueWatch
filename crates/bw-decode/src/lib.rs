@@ -1,9 +1,13 @@
-//! Classifier, advertising/sensor/Fast Pair/LoRaWAN/mesh decoders, RPA/IRK resolution; embedded, versioned data tables.
+//! Classifier, advertising/sensor/Fast Pair/LoRaWAN/mesh decoders, RPA/IRK resolution;
+//! embedded, versioned data tables.
 //!
-//! See `RUST_PORT_PLAN.md` §3 for this crate's role.
+//! See `RUST_PORT_PLAN.md` §3 for this crate's role. Every decoder here parses untrusted
+//! radio input, so indexing and unchecked arithmetic are denied crate-wide.
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
-// Dev-dependency used only by the integration tests; silences `unused_crate_dependencies`
+pub mod rpa;
+
+// Dev-dependencies used only by the integration tests; silences `unused_crate_dependencies`
 // for the unit-test build of this crate.
 #[cfg(test)]
 use serde_json as _;

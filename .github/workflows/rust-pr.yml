@@ -73,3 +73,18 @@ jobs:
           tool: just,cargo-nextest,cargo-llvm-cov
       - run: just test
       - run: just coverage
+
+  fuzz:
+    name: fuzz smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-fuzz
+      - run: just fuzz-smoke 30

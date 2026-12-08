@@ -11,7 +11,7 @@ Run it locally with `just pr` (install tools with `just tools`).
 | dependency direction, bw-hci lint sync, TODO issue numbers | `structure` | P0 (now) |
 | nextest + doctests | `test` | P0 (now) |
 | line coverage ≥ 80 % (binaries excluded) | `coverage` | P0 (now); per-crate floors as crates gain code |
-| fuzz smoke 30 s per touched parser | — | P1, with the first decoder |
+| fuzz smoke 30 s per target (`fuzz/`) | `fuzz-smoke` | P1 (now; first target `rpa_parse`) |
 | migration tests | — | P2 |
 | OpenAPI diff | — | P4, with the first route |
 | `leptosfmt`, `wasm-bindgen-test`, Playwright smoke, per-route size budgets | — | U1–U3 |

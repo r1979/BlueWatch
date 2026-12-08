@@ -49,6 +49,10 @@ golden:
 repro pkg="bluewatch" target="aarch64-unknown-linux-musl":
     tools/repro/build.sh {{pkg}} {{target}}
 
+# Fuzz smoke from the PR gate: every target for `secs` seconds (nightly + cargo-fuzz).
+fuzz-smoke secs="30":
+    cd fuzz && for t in $(cargo +nightly fuzz list); do cargo +nightly fuzz run "$t" -- -max_total_time={{secs}}; done
+
 # --- Developer helpers ---------------------------------------------------------------------
 
 fmt:
