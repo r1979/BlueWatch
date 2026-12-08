@@ -10,6 +10,7 @@ use aes as _;
 use bw_model as _;
 use proptest as _;
 use regex as _;
+use sha2 as _;
 use thiserror as _;
 
 use std::fs;
@@ -32,6 +33,7 @@ fn every_fixture_has_fn_input_output() {
         ("rpa.jsonl", 300),
         ("advdecode.jsonl", 500),
         ("classifier.jsonl", 2500),
+        ("fastpair.jsonl", 1500),
     ] {
         let rows = load(file);
         assert!(rows.len() >= min_cases, "{file}: {} cases", rows.len());
@@ -359,5 +361,106 @@ mod classifier_helpers_parity {
         }
         assert_eq!(checked.len(), 6, "{checked:?}");
         assert!(checked.values().all(|&n| n >= 100), "{checked:?}");
+    }
+}
+
+mod fastpair_parity {
+    use super::load;
+    use bw_decode::fastpair::{
+        BatteryComponent, FastPairModel, KbpResponse, build_request, decode_fastpair_battery,
+        derive_aes_key, encrypt_block, identify_fastpair_device, lookup_fastpair_model,
+        parse_anti_spoofing_key, parse_response,
+    };
+    use serde_json::{Map, Value, json};
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn bytes_json(b: &[u8]) -> Value {
+        json!({ "$bytes": b.iter().fold(String::new(), |acc, x| acc + &format!("{x:02x}")) })
+    }
+
+    fn svc(v: &Value) -> Vec<(String, Vec<u8>)> {
+        v.as_object()
+            .map(|m| {
+                m.iter()
+                    .map(|(k, v)| (k.clone(), hex(v.as_str().unwrap())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn model_json(m: Option<&FastPairModel>) -> Value {
+        m.map_or(Value::Null, |m| {
+            json!({"name": m.name, "manufacturer": m.manufacturer, "device_type_raw": m.device_type_raw})
+        })
+    }
+
+    fn battery_json(b: Option<Vec<BatteryComponent>>) -> Value {
+        b.map_or(Value::Null, |b| {
+            Value::Object(
+                b.into_iter()
+                    .map(|c| (c.label, json!({"charging": c.charging, "pct": c.pct})))
+                    .collect::<Map<_, _>>(),
+            )
+        })
+    }
+
+    fn arr<const N: usize>(v: &Value) -> [u8; N] {
+        hex(v.as_str().unwrap()).try_into().unwrap()
+    }
+
+    #[test]
+    fn every_fastpair_case_matches_python() {
+        let rows = load("fastpair.jsonl");
+        let mut checked = std::collections::BTreeMap::<String, usize>::new();
+        for row in &rows {
+            let input = &row["input"];
+            let fname = row["fn"].as_str().unwrap();
+            let got = match fname {
+                "lookup_fastpair_model" => model_json(lookup_fastpair_model(
+                    input["model_id_hex"].as_str().unwrap(),
+                )),
+                "identify_fastpair_device" => {
+                    model_json(identify_fastpair_device(&svc(&input["service_data"])))
+                }
+                "decode_fastpair_battery" => {
+                    battery_json(decode_fastpair_battery(&svc(&input["service_data"])))
+                }
+                "parse_anti_spoofing_key" => {
+                    parse_anti_spoofing_key(input["entry"].as_str().unwrap())
+                        .map_or(Value::Null, |k| bytes_json(&k))
+                }
+                "derive_aes_key" => bytes_json(&derive_aes_key(&hex(input["shared_secret"]
+                    .as_str()
+                    .unwrap()))),
+                "aes_ecb_encrypt_block" => {
+                    let (key, block) = (arr::<16>(&input["key"]), arr::<16>(&input["block"]));
+                    let wire = encrypt_block(&key, &block);
+                    // The reply path decrypts the same way: check it round-trips too.
+                    let mut reply = block;
+                    reply[0] = 1;
+                    assert!(matches!(
+                        parse_response(&key, &encrypt_block(&key, &reply)),
+                        KbpResponse::Verified { .. }
+                    ));
+                    bytes_json(&wire)
+                }
+                "build_request" => build_request(
+                    input["provider_mac"].as_str().unwrap(),
+                    arr::<6>(&input["padding"]),
+                    arr::<2>(&input["salt"]),
+                )
+                .map_or(Value::Null, |r| bytes_json(&r)),
+                other => panic!("unknown fastpair fixture fn {other}"),
+            };
+            assert_eq!(got, row["output"], "{fname} input: {input}");
+            *checked.entry(fname.to_owned()).or_default() += 1;
+        }
+        assert_eq!(checked.len(), 7, "{checked:?}");
     }
 }

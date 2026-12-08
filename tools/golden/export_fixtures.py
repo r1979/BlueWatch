@@ -498,6 +498,84 @@ def classifier_targeted(cls, case, rng: random.Random) -> None:
         case(service_data={f"{u:04X}": rb(1)})
 
 
+def export_fastpair(root: Path, rng: random.Random) -> list[dict]:
+    """Model registry, battery decoder and the pure parts of the anti-spoof handshake.
+    `fastpair.py` imports bleak (not installed here); only its non-I/O functions are used,
+    so a stub module stands in for it."""
+    import base64
+    import types
+    sys.modules.setdefault("bleak", types.SimpleNamespace(BleakClient=object, BleakScanner=object))
+    from bluewatch import fastpair, fastpair_models as fm
+    rb = lambda n: bytes(rng.getrandbits(8) for _ in range(n))  # noqa: E731
+    fe2c = uuid16(0xFE2C)
+    rows = []
+
+    def row(fn, inp, out):
+        rows.append({"fn": fn, "input": inp, "output": to_json(out)})
+
+    ids = sorted(fm._MODELS)
+    for mid in ids[::5] + ["000000", "ffffff", "0" + ids[0], ids[1].upper(), "", "xyz", ids[2][:5]]:
+        row("lookup_fastpair_model", {"model_id_hex": mid}, fm.lookup_fastpair_model(mid))
+    for _ in range(200):
+        svc = {}
+        for _ in range(rng.randint(0, 3)):
+            key = rng.choice([fe2c, fe2c.upper(), "fe2c", "0000FE2C00001000800000805F9B34FB", uuid16(0xFEAA)])
+            svc[key] = bytes.fromhex(rng.choice(ids)) if rng.random() < 0.5 else rb(rng.choice([0, 2, 3, 4, 9]))
+        svc = dict(sorted(svc.items()))
+        row("identify_fastpair_device", {"service_data": enc_svc(svc)}, fm.identify_fastpair_device(svc))
+    for _ in range(600):
+        n = rng.randint(0, 14)
+        p = bytearray(rb(n))
+        if n > 3 and rng.random() < 0.7:  # plausible TLV chain
+            fl, sl, nb = rng.randint(0, 4), rng.randint(0, 3), rng.randint(0, 5)
+            p = bytearray(rb(1) + bytes([fl << 4]) + rb(fl) + bytes([sl << 4 | 1]) + rb(sl) + bytes([nb << 4 | 3])
+                          + bytes(rng.choice([rng.getrandbits(8), 127, 0xFF, 100]) for _ in range(nb + rng.choice([-1, 0, 0, 1]))))
+        svc = {rng.choice([fe2c, "FE2C"]): bytes(p)}
+        row("decode_fastpair_battery", {"service_data": enc_svc(svc)}, fm.decode_fastpair_battery(svc))
+    row("decode_fastpair_battery", {"service_data": None}, fm.decode_fastpair_battery(None))
+
+    # Key-store entries: parsed exactly as resolve_anti_spoofing_key() does after lookup.
+    def parse_key(entry):
+        if not entry:
+            return None
+        try:
+            if all(c in "0123456789abcdefABCDEF" for c in entry):
+                key = bytes.fromhex(entry)
+            else:
+                key = base64.b64decode(entry)
+        except (ValueError, base64.binascii.Error):
+            return None
+        return key if len(key) == 64 else None
+    assert "base64.b64decode(entry)" in (root / "bluewatch" / "fastpair.py").read_text()
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/= \n!-_."
+    for _ in range(400):
+        k = rb(64)
+        entry = rng.choice([k.hex(), k.hex().upper(), base64.b64encode(k).decode(), k.hex()[:-1],
+                            base64.b64encode(k).decode().rstrip("="), base64.b64encode(k + rb(1)).decode(),
+                            "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 100))),
+                            base64.b64encode(k).decode().replace("A", "A\n"),
+                            base64.b64encode(k[:63]).decode() + "==" + base64.b64encode(k[63:]).decode()])
+        row("parse_anti_spoofing_key", {"entry": entry}, parse_key(entry))
+
+    for _ in range(100):
+        secret = rb(rng.choice([0, 32, 65]))
+        row("derive_aes_key", {"shared_secret": secret.hex()}, fastpair._derive_aes_key(secret))
+        key, block = rb(16), rb(16)
+        row("aes_ecb_encrypt_block", {"key": key.hex(), "block": block.hex()}, fastpair._aes_ecb_encrypt_block(key, block))
+    macs = ["AA:BB:CC:DD:EE:FF", "aa:bb:cc:dd:ee:ff", " a:0x1b:+c:d_d:ee:0", "AA:BB:CC:DD:EE", "AA:BB:CC:DD:EE:FF:00",
+            "AA:BB:CC:DD:EE:100", "AA:BB:CC:DD:EE:-1", "AA-BB-CC-DD-EE-FF", "", "zz:bb:cc:dd:ee:ff"]
+    for mac in macs:
+        pad, salt = rb(6), rb(2)
+        urandom = iter([pad, salt])
+        fastpair.os = types.SimpleNamespace(urandom=lambda n: next(urandom))
+        try:
+            out = fastpair._build_request(mac)
+        except (ValueError, AssertionError):
+            out = None
+        row("build_request", {"provider_mac": mac, "padding": pad.hex(), "salt": salt.hex()}, out)
+    return rows
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -511,6 +589,7 @@ def main() -> int:
     write(out, "rpa", export_rpa(rpa, random.Random(SEED)))
     write(out, "advdecode", export_advdecode(advdecode, (pkg / "advdecode.py").read_text(), random.Random(SEED + 1)))
     write(out, "classifier", export_classifier(classifier, (pkg / "classifier.py").read_text(), random.Random(SEED + 2)))
+    write(out, "fastpair", export_fastpair(root, random.Random(SEED + 3)))
     return 0
 
 

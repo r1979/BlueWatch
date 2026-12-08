@@ -37,3 +37,10 @@ path = "fuzz_targets/classify.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "fastpair"
+path = "fuzz_targets/fastpair.rs"
+test = false
+doc = false
+bench = false

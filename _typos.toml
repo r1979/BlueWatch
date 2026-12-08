@@ -7,6 +7,7 @@ extend-exclude = [
   "grafana/",
   "screenshots/",
   "*.lock",
+  "crates/bw-decode/src/fastpair/models.rs", # generated: product names from the registry
   "README.md",
   "CREDITS.md",
   "SPEC.md",

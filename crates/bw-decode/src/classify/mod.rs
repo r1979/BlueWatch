@@ -24,6 +24,7 @@ use bw_model::{Confidence, DeviceType};
 use regex::Regex;
 
 use crate::adv::short_uuid;
+use crate::py::{int16_bit1 as py_int16_bit1, strip as py_strip};
 use tables as t;
 
 /// Everything the classifier looks at. Empty strings and empty collections count as absent,
@@ -202,49 +203,6 @@ fn lookup_str(table: &[(&str, DeviceType)], key: &str) -> Option<DeviceType> {
 /// `str.lower().replace("-", "")`.
 fn norm_uuid(u: &str) -> String {
     u.to_lowercase().replace('-', "")
-}
-
-/// Python's `str.isspace` (Unicode `White_Space` plus the four ASCII information separators).
-fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// `str.strip()`.
-fn py_strip(s: &str) -> &str {
-    s.trim_matches(py_space)
-}
-
-/// Bit 1 of `int(s, 16)`, or `None` where Python would raise. ASCII digits only.
-///
-/// Python accepts surrounding whitespace, a sign, a `0x` prefix and single underscores
-/// between digits. Only the last digit and the sign decide bit 1.
-fn py_int16_bit1(s: &str) -> Option<bool> {
-    let s = py_strip(s);
-    let (negative, s) = match s.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, s.strip_prefix('+').unwrap_or(s)),
-    };
-    let s = s
-        .strip_prefix("0x")
-        .or_else(|| s.strip_prefix("0X"))
-        .map_or(s, |rest| rest.strip_prefix('_').unwrap_or(rest));
-    let mut last = None;
-    let mut prev_digit = false;
-    for c in s.chars() {
-        if c == '_' && prev_digit {
-            prev_digit = false;
-        } else {
-            last = Some(c.to_digit(16)? & 3);
-            prev_digit = true;
-        }
-    }
-    let low = last.filter(|_| prev_digit)?;
-    let low = if negative {
-        low.wrapping_neg() & 3
-    } else {
-        low
-    };
-    Some(low & 2 != 0)
 }
 
 /// 2.1 `_short_uuid`: the 16-bit value of a `xxxx` or full SIG-base UUID string.
@@ -595,18 +553,8 @@ fn wifi_grade(service_uuids: &[String], want: DeviceType) -> Confidence {
 }
 
 fn identify_fastpair_type(service_data: &[(String, Vec<u8>)]) -> Option<DeviceType> {
-    let (_, id) = service_data
-        .iter()
-        .find(|(k, v)| norm_uuid(k).starts_with("0000fe2c") && v.len() == 3)?;
-    let &[a, b, c] = id.as_slice() else {
-        return None;
-    };
-    let id = u32::from_be_bytes([0, a, b, c]);
-    t::FASTPAIR_MODELS
-        .binary_search_by_key(&id, |(k, _)| *k)
-        .ok()
-        .and_then(|i| t::FASTPAIR_MODELS.get(i))
-        .map(|(_, ty)| *ty)
+    let model = crate::fastpair::identify_fastpair_device(service_data)?;
+    lookup_str(t::FASTPAIR_DEVICE_TYPES, model.device_type_raw?)
 }
 
 fn identify_samsung_type(mfg: &Mfg<'_>, service_data: &[(String, Vec<u8>)]) -> Option<DeviceType> {
@@ -1199,11 +1147,6 @@ mod tests {
     fn every_regex_compiles() {
         assert!(ALL_REGEXES.iter().all(|re| re.is_some()));
         assert_eq!(CATALOG_NAME_RULES.len(), t::CATALOG_NAME_RULES.len());
-    }
-
-    #[test]
-    fn fastpair_table_is_sorted_for_binary_search() {
-        assert!(t::FASTPAIR_MODELS.is_sorted_by(|a, b| a.0 < b.0));
     }
 
     #[test]
