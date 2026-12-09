@@ -542,6 +542,49 @@ def classifier_helpers(cls, rows: list, rng: random.Random) -> None:
         idx = None if got is None else next(i for i, c in enumerate(cands) if c is got)
         row("pick_rotation_match", {"candidates": cands, "new_rssi": new}, idx)
 
+    # Names and live state the device store uses (own generator: earlier rows stay as they were).
+    from bluewatch import company_identifiers
+    r2 = random.Random(SEED + 20)
+    rb2 = lambda n: bytes(r2.getrandbits(8) for _ in range(n))  # noqa: E731
+    atrius = bytes.fromhex(cls._ATRIUS_IBEACON_UUID_HEX)
+    codes = sorted(cls.APPLE_AIRPODS_MODEL_MAP) + [0x0000, 0x2002, 0xFFFF]
+    for _ in range(600):
+        msgs = []
+        for _ in range(r2.randint(0, 3)):
+            ty = r2.choice([0x07, 0x07, 0x02, 0x02, 0x10, 0x0C, 0x16, 0x09, 0x01, 0x05, r2.getrandbits(8)])
+            if ty == 0x07:
+                code = r2.choice(codes)
+                body = bytes([r2.choice([0x01, 0x01, 0x00])]) + code.to_bytes(2, "big") + rb2(r2.randint(0, 6))
+            elif ty == 0x02:
+                body = (atrius if r2.random() < 0.6 else rb2(16)) + rb2(r2.randint(0, 5))
+            else:
+                body = rb2(r2.randint(0, 4))
+            body = body[:r2.choice([len(body)] * 4 + [r2.randint(0, len(body))])]
+            msgs.append(bytes([ty, len(body)]) + body)
+        tail = r2.choice([b"", b"", b"\x00\x05", rb2(3)])
+        payload = b"".join(msgs) + tail
+        mfg = {0x004C: payload}
+        if r2.random() < 0.3:
+            mfg[r2.choice([0x0006, 0x0075, 0xFFFF, 0x0F00, 0xABCD])] = rb2(2)
+        mfg = dict(sorted(mfg.items()))
+        inp = {"manufacturer_data": enc_mfg(mfg)}
+        model = cls.identify_apple_model(mfg)
+        rows.append({"fn": "identify_apple_model", "input": inp, "output": None if model is None else list(model)})
+        rows.append({"fn": "identify_apple_unknown_label", "input": inp, "output": cls.identify_apple_unknown_label(mfg)})
+        rows.append({"fn": "identify_ibeacon_label", "input": inp, "output": cls.identify_ibeacon_label(mfg)})
+    ids = sorted(company_identifiers._COMPANIES)
+    for _ in range(400):
+        mfg = {r2.choice([r2.choice(ids), r2.getrandbits(16), 0xFFFF]): rb2(1) for _ in range(r2.randint(0, 3))}
+        mfg = dict(sorted(mfg.items()))
+        rows.append({"fn": "vendor_from_manufacturer_data", "input": {"manufacturer_data": enc_mfg(mfg)},
+                     "output": company_identifiers.vendor_from_manufacturer_data(mfg)})
+    keys = [uuid16(0xFCB2), "0000FCB2-0000-1000-8000-00805F9B34FB", "fcb2", uuid16(0xFEAA), uuid16(0x180F)]
+    for _ in range(200):
+        svc = {r2.choice(keys): rb2(r2.randint(0, 4)) for _ in range(r2.randint(0, 3))}
+        svc = dict(sorted(svc.items()))
+        rows.append({"fn": "decode_dult_state", "input": {"service_data": enc_svc(svc)},
+                     "output": to_json(cls.decode_dult_state(svc))})
+
 
 def classifier_targeted(cls, case, rng: random.Random) -> None:
     """Cases aimed at every branch of classify_device_detail (the mined corpus above hits

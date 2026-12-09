@@ -1,0 +1,10 @@
+# Exporter environment (macOS arm64, CPython 3.14). Install with:
+#   python3 -m venv .venv && .venv/bin/python -m pip install --require-hashes -r tools/golden/requirements.txt
+aiosqlite==0.22.1 \
+    --hash=sha256:21c002eb13823fad740196c5a2e9d8e62f6243bd9e7e4a1f87fb5e44ecb4fceb
+cffi==2.1.1 \
+    --hash=sha256:661c298b4821edebead0c91edd2b00374d67ad7c5a1f7a91d4442633b79d6a72
+cryptography==46.0.7 \
+    --hash=sha256:ea42cbe97209df307fdc3b155f1b6fa2577c0defa8f1f7d3be7d31d189108ad4
+pycparser==3.12 \
+    --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e

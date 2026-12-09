@@ -128,6 +128,17 @@ impl Confidence {
             Self::High => "high",
         }
     }
+
+    /// Parses a 2.1 grade string.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "low" => Self::Low,
+            "medium" => Self::Medium,
+            "high" => Self::High,
+            _ => return None,
+        })
+    }
 }
 
 #[cfg(test)]

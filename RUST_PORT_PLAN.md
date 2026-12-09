@@ -198,6 +198,7 @@ Facts:
 - **Databases (SQLCipher builds):** monitor DB `bluewatch.db` (at-rest key provider, ADR-024), per-case stores (case key, v3.2).
 - **`bluewatch-import`:** streaming, resumable, progress shown, can run on another machine. Converts local times to UTC. Never writes to the source. Tested on real DBs ≥ 10 GB.
 - **Passwords are not imported.** The first login uses a one-time code printed by the importer.
+- **Importer status (P2):** tables, settings (credentials as secrets; settings no v1 setting covers yet kept verbatim under `legacy_v21` for the phases that own them) and hourly presence are imported and resume after a stop. The one-time login code arrives with `bw-auth`.
 - **Parity:** semantically equal, normalised results (UTC, v1 shapes, §11 exclusions).
 - **Fixture exporter:** Python 2.1 with `pip --require-hashes` in a network-less container. Outputs committed once and reviewed. Never part of the build.
 
@@ -640,6 +641,18 @@ Python is not patched. Parity tests exclude these explicitly.
 | D2 | `int(s, 16)` accepts non-ASCII decimal digits (`"٣٠٨٠"` → 0x3080) in UUID and MAC fields | `classifier.py:_short_uuid`, `is_randomized_mac` | ASCII hex only |
 | D3 | `OperatorWatch.feed` raises on a NaN or infinite RSSI (`int(round(x))`) | `lorawan.py` | hit reported without RSSI |
 | D4 | a protobuf length-delimited field read as a varint (`bytes(n)` on an int) makes a name of `n` NUL bytes, and raises `MemoryError`/`OverflowError` out of the decoder for a large `n` | `lorasniff.py:MeshtasticDecoder` | the field counts as empty |
+| D5 | `upsert_device` merges service UUIDs through `set()`: the stored order, and the classification that reads it, depend on `PYTHONHASHSEED` | `db.py:upsert_device` | first-heard order; the store exporter pins 2.1's `set` to that order |
+| D6 | `upsert_device` returns the row read before `_refresh_auto_type`, so the caller sees the previous automatic type | `db.py:upsert_device` | returns the row after the refresh |
+| D7 | the same IRK can be added twice, under two labels (the newest label wins) | `db.py:add_irk_key` | refused (`DuplicateIrk`), by a keyed tag |
+| D8 | a merge or unmerge by hand keeps the old `identity_link_method` (an IRK-linked address merged by hand still reads "irk") | `db.py:merge_devices_into_identity`, `unmerge_device` | cleared: the link is by hand; the store exporter pins 2.1 to that |
+| D9 | a blank vendor, name or type set by hand is stored as `""` | `db.py:set_device_vendor` and setters | stored as NULL |
+| D10 | device search text goes into `LIKE` unescaped, so `%` and `_` act as wildcards | `db.py:_build_device_query_filters`, `search_devices` | matched literally (`ESCAPE`) |
+| D11 | `search_devices` over a time range leaves devices with equal sighting counts in no defined order | `db.py:search_devices` | ties by address; the store exporter pins 2.1 to that |
+| D12 | groups nest to any depth, a group can be its own parent, and a taken name raises a bare `IntegrityError` | `db.py:create_group`, `update_group` | one level only, checked; `Invalid` errors |
+| D13 | open alerts with the same last-seen time come in no set order | `db.py:get_open_type_alerts` | ties by newest alert first |
+| D14 | mesh nodes, links, telemetry, positions and hits with the same time come in no set order; a hashtag over 40 characters is checked for repeats before it is cut, so two can end up the same | `db.py:get_mesh_*`, `set_mesh_settings` | ties by key; repeats checked after the cut |
+| D15 | sub-GHz band buckets, band events, readings and hits with the same time come in no set order (a `LIMIT` can cut ties at random); readings and hits are pruned at most hourly, so expired rows can still be read | `db.py:get_rf_*`, `save_rf_reading`, `save_rf_hit` | ties by key; every save prunes |
+| D16 | local wall-clock times are stored without their offset: a time in the repeated hour when the clocks go back cannot tell which pass it was, and hourly presence keys are local hours, which are not UTC hours in zones off by a fraction of an hour | `db.py` (every `datetime.now().isoformat()`), `hourly_seen` | `bluewatch-import` reads such a time as its first pass (Python's `fold=0`), except sightings and mesh messages, which 2.1 wrote in time order: one reads as its second pass once the row imported before it is already past the first pass; hourly presence is rebuilt from the imported sightings in UTC hours, plus 2.1's own hours mapped to the UTC hour they start in |
 
 ---
 

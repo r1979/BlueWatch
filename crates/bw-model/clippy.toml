@@ -33,6 +33,7 @@ doc-valid-idents = [
   "DevAddr",
   "NetID",
   "NwkID",
+  "BlueWatch",
 ]
 
 # Appended to the root clippy.toml to form crates/<pure crate>/clippy.toml (check_purity.py

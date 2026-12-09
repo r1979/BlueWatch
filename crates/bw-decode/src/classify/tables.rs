@@ -8,6 +8,26 @@
 
 use bw_model::DeviceType;
 
+/// AirPods/Beats Proximity Pairing model code -> (model, type).
+pub(super) static APPLE_AIRPODS_MODELS: &[(u16, &str, DeviceType)] = &[
+    (0x0220, "AirPods (1st generation)", DeviceType::Headphones),
+    (0x0320, "Powerbeats3", DeviceType::Headphones),
+    (0x0520, "BeatsX", DeviceType::Headphones),
+    (0x0620, "Beats Solo3", DeviceType::Headphones),
+    (0x0E20, "AirPods Pro", DeviceType::Headphones),
+    (0x0F20, "AirPods (2nd generation)", DeviceType::Headphones),
+];
+
+/// Apple Continuity message types something else decodes.
+pub(super) static APPLE_KNOWN_MESSAGE_TYPES: &[u8] = &[
+    0x02, 0x03, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0C, 0x0F, 0x10, 0x12,
+];
+
+/// iBeacon proximity UUID of Atrius cart tags.
+pub(super) const ATRIUS_IBEACON_UUID: [u8; 16] = [
+    0x59, 0x93, 0xa9, 0x4c, 0x7d, 0x97, 0x4d, 0xf7, 0x9a, 0xbf, 0xe4, 0x93, 0xbf, 0xd5, 0xd0, 0x00,
+];
+
 /// Fast Pair registry device category -> type.
 pub(super) static FASTPAIR_DEVICE_TYPES: &[(&str, DeviceType)] = &[
     ("TRUE_WIRELESS_HEADPHONES", DeviceType::Headphones),

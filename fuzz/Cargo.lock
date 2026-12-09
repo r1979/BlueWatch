@@ -75,6 +75,7 @@ name = "bw-model"
 version = "3.29.0-alpha.0"
 dependencies = [
  "serde",
+ "serde_json",
  "thiserror",
 ]
 

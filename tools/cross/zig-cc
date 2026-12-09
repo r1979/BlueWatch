@@ -1,0 +1,9 @@
+#!/bin/sh
+# C compiler for Rust cross targets: `zig cc` for $BW_ZIG_TARGET (set by `just targets`).
+# The cc crate passes its own `--target=<rust triple>` to clang-like compilers; Zig takes
+# the target from `-target`, so that flag is dropped.
+for arg; do
+  shift
+  case "$arg" in --target=*) ;; *) set -- "$@" "$arg" ;; esac
+done
+exec zig cc -target "${BW_ZIG_TARGET:?BW_ZIG_TARGET not set}" "$@"

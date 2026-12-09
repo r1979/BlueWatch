@@ -15,7 +15,9 @@ mod tables;
 
 pub use helpers::{
     RotationCandidate, behavioral_fingerprint, decode_apple_activity, decode_drone_remote_id,
-    decode_samsung_status, get_uuid_names, pick_rotation_match,
+    decode_dult_state, decode_samsung_status, get_uuid_names, identify_apple_model,
+    identify_apple_unknown_label, identify_ibeacon_label, name_hint, pick_rotation_match,
+    vendor_from_manufacturer_data,
 };
 
 use std::sync::LazyLock;

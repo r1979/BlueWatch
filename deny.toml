@@ -22,7 +22,11 @@ allow = [
 ]
 # GPL-3.0 is allowed only for crates reached through the `meshtastic` feature (plan §2.8).
 # Add each such crate as an explicit exception when bw-mesh gains it (P3), never globally.
-exceptions = []
+exceptions = [
+  # SQLCipher amalgamation (ADR-004): SQLite's public-domain blessing; bundled libtomcrypt
+  # (WTFPL), which libsqlite3-sys does not compile for native targets.
+  { crate = "sqlcipher-src", allow = ["blessing", "WTFPL"] },
+]
 
 [bans]
 multiple-versions = "warn"
@@ -30,7 +34,9 @@ wildcards = "deny"
 allow-wildcard-paths = true
 deny = [
   { crate = "openssl", reason = "rustls only (ADR-003)" },
-  { crate = "openssl-sys", reason = "rustls only (ADR-003)" },
+  { crate = "openssl-sys", wrappers = [
+    "libsqlite3-sys",
+  ], reason = "rustls only (ADR-003); vendored libcrypto for SQLCipher only (ADR-004)" },
   { crate = "native-tls", reason = "rustls only (ADR-003)" },
 ]
 
