@@ -15,7 +15,11 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 ///
 /// The bytes are wiped when the key is dropped, `==` compares in constant time, `Debug`
 /// prints no key material, and there is no `Clone` or `Display`. [`Irk::to_hex`] is the one
-/// explicit way to get the key back as text.
+/// explicit way to get the key back out; raw bytes are not exposed until storage needs them.
+///
+/// Limits: zeroize wipes the bytes this value owns when it is dropped. Copies the compiler makes
+/// when an `Irk` is moved, or that land in registers or on the stack during AES, are not
+/// guaranteed to be wiped. This narrows exposure in memory; it is not a guarantee.
 #[derive(ZeroizeOnDrop)]
 pub struct Irk([u8; 16]);
 
@@ -59,12 +63,6 @@ impl Irk {
         let irk = Self(*bytes);
         bytes.zeroize();
         irk
-    }
-
-    /// The key bytes, for storage under the at-rest key provider (ADR-024).
-    #[must_use]
-    pub const fn as_bytes(&self) -> &[u8; 16] {
-        &self.0
     }
 
     /// The key as 32 lower-case hex digits, wiped when the returned string is dropped.
@@ -111,6 +109,7 @@ impl Irk {
             let (Some(Some(hi)), Some(Some(lo))) = (nibbles.next(), nibbles.next()) else {
                 return Err(IrkParseError::NotHex);
             };
+            // Two hex digits always fit in a u8; the error path is defensive only.
             let value = hi.checked_mul(16).and_then(|h| h.checked_add(lo));
             *byte = value
                 .and_then(|v| u8::try_from(v).ok())
@@ -207,7 +206,7 @@ mod tests {
         let mut src = [0x5a; 16];
         let k = Irk::from_bytes(&mut src);
         assert_eq!(src, [0; 16]);
-        assert_eq!(k.as_bytes(), &[0x5a; 16]);
+        assert_eq!(k.to_hex().as_str(), "5a".repeat(16));
     }
 
     #[test]

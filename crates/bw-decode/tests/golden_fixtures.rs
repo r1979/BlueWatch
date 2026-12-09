@@ -20,7 +20,7 @@ use subtle as _;
 use thiserror as _;
 use zeroize as _;
 
-use bw_decode::rpa::{Irk, ah, resolves};
+use bw_decode::{Irk, ah, resolves};
 use bw_model::BdAddr;
 use serde_json::Value;
 use std::collections::BTreeSet;

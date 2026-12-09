@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 /// Serializes as that canonical text, upper case with colons; deserializing accepts anything
 /// [`BdAddr::parse`] accepts.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
-#[serde(try_from = "&str", into = "String")]
+#[serde(try_from = "String", into = "String")]
 pub struct BdAddr([u8; 6]);
 
 /// Why a string is not a Bluetooth device address.
@@ -84,6 +84,16 @@ impl TryFrom<&str> for BdAddr {
     }
 }
 
+/// Owned form, so serde can deserialize from readers, `Value`s and escaped strings, which
+/// cannot lend a borrowed `&str`.
+impl TryFrom<String> for BdAddr {
+    type Error = BdAddrParseError;
+
+    fn try_from(s: String) -> Result<Self, BdAddrParseError> {
+        Self::parse(&s)
+    }
+}
+
 impl From<BdAddr> for String {
     fn from(a: BdAddr) -> Self {
         a.to_string()
@@ -152,6 +162,17 @@ mod tests {
         );
         assert!(serde_json::from_str::<BdAddr>("\"74:18\"").is_err());
         assert!(serde_json::from_str::<BdAddr>("7418").is_err());
+    }
+
+    #[test]
+    fn deserializes_without_borrowing() {
+        // Regression: `try_from = "&str"` rejected all of these ("expected a borrowed string").
+        let reader = serde_json::from_reader::<_, BdAddr>(&b"\"74:18:8B:03:B7:B1\""[..]);
+        assert_eq!(reader.unwrap(), ADDR);
+        let value = serde_json::json!("74:18:8B:03:B7:B1");
+        assert_eq!(serde_json::from_value::<BdAddr>(value).unwrap(), ADDR);
+        let escaped = serde_json::from_str::<BdAddr>("\"74:18:8B:03:B7:B\\u0031\"");
+        assert_eq!(escaped.unwrap(), ADDR);
     }
 
     #[test]

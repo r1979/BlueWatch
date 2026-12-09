@@ -3,7 +3,9 @@
 //! See `RUST_PORT_PLAN.md` §3 for this crate's role.
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
-pub mod rpa;
+mod rpa;
+
+pub use rpa::{Irk, IrkParseError, ah, resolves};
 
 // Dev-dependencies used only by the integration tests; silences `unused_crate_dependencies`
 // for the unit-test build of this crate.

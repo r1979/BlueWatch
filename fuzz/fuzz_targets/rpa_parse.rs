@@ -2,7 +2,7 @@
 //! Must never panic; parsed values must survive a text round trip.
 #![no_main]
 
-use bw_decode::rpa::{Irk, resolves};
+use bw_decode::{Irk, resolves};
 use bw_model::BdAddr;
 use libfuzzer_sys::fuzz_target;
 
