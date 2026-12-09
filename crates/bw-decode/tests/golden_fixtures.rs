@@ -21,7 +21,7 @@ use subtle as _;
 use thiserror as _;
 use zeroize::Zeroizing;
 
-use bw_decode::{Advert, Irk, ah, decode_adv_state, resolves};
+use bw_decode::{Advert, Irk, Observation, ah, classify, decode_adv_state, resolves};
 use bw_model::BdAddr;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -29,9 +29,9 @@ use std::fs;
 use std::path::PathBuf;
 
 /// Fixtures with a Rust port, compared case by case.
-const PORTED: &[&str] = &["rpa.jsonl", "advdecode.jsonl"];
+const PORTED: &[&str] = &["rpa.jsonl", "advdecode.jsonl", "classifier.jsonl"];
 /// Fixtures still waiting for their port, with the minimum case count they must keep.
-const SHAPE_ONLY: &[(&str, usize)] = &[("classifier.jsonl", 2500)];
+const SHAPE_ONLY: &[(&str, usize)] = &[];
 
 fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")
@@ -137,38 +137,62 @@ fn hex_bytes(s: &str, at: &str) -> Vec<u8> {
 }
 
 /// `decode_adv_state` on a fixture input; 2.1 returned `None` for no blocks.
+/// Manufacturer data, service data and service UUIDs of a fixture input, in fixture order.
+struct Fields {
+    mfg: Vec<(u16, Vec<u8>)>,
+    svc: Vec<(String, Vec<u8>)>,
+    uuids: Vec<String>,
+}
+
+impl Fields {
+    fn parse(input: &Value, at: &str) -> Self {
+        let mfg = input["manufacturer_data"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, v)| {
+                let id = u16::from_str_radix(k.trim_start_matches("0x"), 16)
+                    .unwrap_or_else(|e| panic!("{at}: company id {k:?}: {e}"));
+                (id, hex_bytes(v.as_str().unwrap(), at))
+            })
+            .collect();
+        let svc = input["service_data"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, v)| (k.clone(), hex_bytes(v.as_str().unwrap(), at)))
+            .collect();
+        let uuids = input["service_uuids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|u| u.as_str().unwrap().to_owned())
+            .collect();
+        Self { mfg, svc, uuids }
+    }
+
+    fn mfg(&self) -> Vec<(u16, &[u8])> {
+        self.mfg.iter().map(|(k, v)| (*k, v.as_slice())).collect()
+    }
+
+    fn svc(&self) -> Vec<(&str, &[u8])> {
+        self.svc
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_slice()))
+            .collect()
+    }
+
+    fn uuids(&self) -> Vec<&str> {
+        self.uuids.iter().map(String::as_str).collect()
+    }
+}
+
 fn adv_state(input: &Value, at: &str) -> Value {
-    let mfg: Vec<(u16, Vec<u8>)> = input["manufacturer_data"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(k, v)| {
-            let id = u16::from_str_radix(k.trim_start_matches("0x"), 16)
-                .unwrap_or_else(|e| panic!("{at}: company id {k:?}: {e}"));
-            (id, hex_bytes(v.as_str().unwrap(), at))
-        })
-        .collect();
-    let svc: Vec<(String, Vec<u8>)> = input["service_data"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(k, v)| (k.clone(), hex_bytes(v.as_str().unwrap(), at)))
-        .collect();
-    let uuids: Vec<&str> = input["service_uuids"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|u| u.as_str().unwrap())
-        .collect();
-    let mfg_refs: Vec<(u16, &[u8])> = mfg.iter().map(|(k, v)| (*k, v.as_slice())).collect();
-    let svc_refs: Vec<(&str, &[u8])> = svc
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_slice()))
-        .collect();
+    let f = Fields::parse(input, at);
     let blocks = decode_adv_state(&Advert {
-        manufacturer_data: &mfg_refs,
-        service_data: &svc_refs,
-        service_uuids: &uuids,
+        manufacturer_data: &f.mfg(),
+        service_data: &f.svc(),
+        service_uuids: &f.uuids(),
         name: input["name"].as_str(),
     });
     if blocks.is_empty() {
@@ -178,7 +202,25 @@ fn adv_state(input: &Value, at: &str) -> Value {
     }
 }
 
-/// The Rust port's answer for one 2.1 case, in the fixture's output encoding.
+fn classify_detail(input: &Value, at: &str) -> Value {
+    let f = Fields::parse(input, at);
+    let int = |key: &str| {
+        let v = &input[key];
+        (!v.is_null()).then(|| v.as_i64().unwrap_or_else(|| panic!("{at}: {key} {v}")))
+    };
+    let c = classify(&Observation {
+        vendor: input["vendor"].as_str(),
+        name: input["name"].as_str(),
+        service_uuids: &f.uuids(),
+        device_class: int("device_class"),
+        manufacturer_data: &f.mfg(),
+        appearance: int("appearance"),
+        service_data: &f.svc(),
+        mac: input["mac"].as_str(),
+    });
+    serde_json::json!([c.device_type, c.confidence, c.reason])
+}
+
 fn port(case: &Value, at: &str) -> Value {
     let input = &case["input"];
     match case["fn"].as_str().unwrap() {
@@ -201,6 +243,7 @@ fn port(case: &Value, at: &str) -> Value {
             Err(_) => serde_json::json!({ "err": "ValueError" }),
         },
         "decode_adv_state" => adv_state(input, at),
+        "classify_device_detail" => classify_detail(input, at),
         other => panic!("{at}: fixture function {other} has no port"),
     }
 }

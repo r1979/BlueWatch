@@ -68,9 +68,31 @@ pub(crate) fn is_decimal(c: char) -> bool {
 
 /// Python `int(s, 16)`: surrounding Unicode whitespace, an optional `+`, an optional `0x`
 /// prefix, single underscores between digits, ASCII hex letters and any Unicode decimal digit.
+/// A `-` sign is refused: callers only need non-negative values that fit 32 bits.
 pub(crate) fn int_hex(s: &str) -> Option<u32> {
     let s = s.trim_matches(char::is_whitespace);
-    let s = s.strip_prefix('+').unwrap_or(s);
+    hex_digits(s.strip_prefix('+').unwrap_or(s))?
+        .iter()
+        .try_fold(0_u32, |value, d| value.checked_mul(16)?.checked_add(*d))
+}
+
+/// Bit 1 of Python `int(s, 16)` (as `& 0x02` sees it, two's complement for negatives, any
+/// size), or `None` where Python raises.
+pub(crate) fn int_hex_bit1(s: &str) -> Option<bool> {
+    let s = s.trim_matches(char::is_whitespace);
+    let (negative, s) = match s.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, s.strip_prefix('+').unwrap_or(s)),
+    };
+    // 16 is a multiple of 4, so the low two bits are those of the last digit; a negative
+    // value's are those of its two's complement.
+    let low = hex_digits(s)?.last().copied()? & 3;
+    let low = if negative { low.wrapping_neg() } else { low };
+    Some(low & 2 != 0)
+}
+
+/// The digit values of the unsigned part of Python `int(s, 16)`, or `None` where Python raises.
+fn hex_digits(s: &str) -> Option<Vec<u32>> {
     // After a `0x` prefix one leading underscore is allowed, as in Python literals.
     let digits = match s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
         Some(rest) => rest.strip_prefix('_').unwrap_or(rest),
@@ -83,27 +105,28 @@ pub(crate) fn int_hex(s: &str) -> Option<u32> {
     {
         return None;
     }
-    let mut value: u32 = 0;
-    for c in digits.chars().filter(|c| *c != '_') {
-        let digit = decimal_value(c).or_else(|| c.to_digit(16))?;
-        value = value.checked_mul(16)?.checked_add(digit)?;
-    }
-    Some(value)
+    digits
+        .chars()
+        .filter(|c| *c != '_')
+        .map(|c| decimal_value(c).or_else(|| c.to_digit(16)))
+        .collect()
 }
 
 /// The 16-bit UUID in a service key, as 2.1 `short_uuid`: `"xxxx"`, `"0000xxxx"` or the
 /// full Bluetooth base UUID `"0000xxxx-0000-1000-8000-00805f9b34fb"`, any case, with `-`
 /// anywhere ignored.
 pub(crate) fn short_uuid(key: &str) -> Option<u32> {
+    const BASE_TAIL: &str = "00001000800000805f9b34fb";
     let h: String = key.to_lowercase().chars().filter(|c| *c != '-').collect();
     let len = h.chars().count();
+    // 2.1 takes code points 4..8; the "0000" before them and the base tail after are ASCII,
+    // so those code points are the bytes between the two.
     let short = if len == 4 {
         h.as_str()
-    } else if (len == 8 || len == 32)
-        && h.starts_with("0000")
-        && (len == 8 || h.ends_with("00001000800000805f9b34fb"))
-    {
-        h.get(4..8)?
+    } else if len == 8 && h.starts_with("0000") {
+        h.get(4..)?
+    } else if len == 32 && h.starts_with("0000") && h.ends_with(BASE_TAIL) {
+        h.get(4..h.len().checked_sub(BASE_TAIL.len())?)?
     } else {
         return None;
     };
@@ -112,7 +135,7 @@ pub(crate) fn short_uuid(key: &str) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{int_hex, int_le, is_decimal, is_space, short_uuid};
+    use super::{int_hex, int_hex_bit1, int_le, is_decimal, is_space, short_uuid};
 
     #[test]
     fn int_hex_follows_python() {
@@ -136,6 +159,40 @@ mod tests {
         ] {
             assert_eq!(int_hex(s), want, "{s:?}");
         }
+    }
+
+    #[test]
+    fn int_hex_bit1_follows_python() {
+        // Python `int(s, 16) & 2` on the same strings.
+        for (s, want) in [
+            ("-3", Some(false)),
+            ("7", Some(true)),
+            (" 6 ", Some(true)),
+            ("0x2", Some(true)),
+            ("1_2", Some(true)),
+            ("\u{661}\u{662}", Some(true)),
+            ("fffffffffffffffffff6", Some(true)),
+            ("-0x6", Some(true)),
+            ("-6", Some(true)),
+            ("5A", Some(true)),
+            ("58", Some(false)),
+            ("zz", None),
+            ("", None),
+            ("-", None),
+            ("+-3", None),
+        ] {
+            assert_eq!(int_hex_bit1(s), want, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn short_uuid_slices_code_points_not_bytes() {
+        // 2.1 slices the string, so non-ASCII digits in the short part still count (0x1234).
+        assert_eq!(
+            short_uuid("0000\u{661}\u{662}\u{663}\u{664}-0000-1000-8000-00805f9b34fb"),
+            Some(0x1234)
+        );
+        assert_eq!(short_uuid("0000\u{661}\u{662}\u{663}\u{664}"), Some(0x1234));
     }
 
     #[test]

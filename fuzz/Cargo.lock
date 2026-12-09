@@ -22,7 +22,7 @@ checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 
 [[package]]
 name = "bw-decode"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 dependencies = [
  "aes",
  "bw-model",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "bw-model"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 dependencies = [
  "serde",
  "thiserror",

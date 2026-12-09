@@ -20,3 +20,6 @@ hci = "hci"
 Nd = "Nd"
 # Part of a non-ASCII test name ("Caf\xe9") in the golden-fixture corpus
 Caf = "Caf"
+# rtl_433 model names matched by the classifier ("Nice-Flor", "Honeywell-ActivLink")
+flor = "flor"
+activ = "activ"

@@ -41,3 +41,10 @@ path = "fuzz_targets/adv_state.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "classify"
+path = "fuzz_targets/classify.rs"
+test = false
+doc = false
+bench = false

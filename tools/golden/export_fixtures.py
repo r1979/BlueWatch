@@ -337,6 +337,8 @@ def export_advdecode_targeted(adv, rng: random.Random) -> list[dict]:
                 "1234fcd2", "fcd", " fcd", "+fcd", "f_cd", "0xfc", "fcd2-", "fc-d2", "zzzz", "",
                 "0000fcd2000010008000-00805f9b34fb"):
         cases.append((None, {key: bytes([0x40, 0x01, 66])}, None, None))
+    for key in ("0000fcd\u0662-0000-1000-8000-00805f9b34fb", "0000fcd\u0662"):
+        cases.append((None, {key: bytes([0x40, 0x01, 66])}, None, None))
     for key in ("fe03", "0000fe03", "FE03", "1fe03", "fe0"):
         cases.append(({0x0171: bytes([0x04, 0x03])}, None, [key], None))
 
@@ -376,13 +378,329 @@ def export_classifier(cls, src: str, rng: random.Random) -> list[dict]:
     return rows
 
 
+def export_classifier_targeted(cls, fastpair, rng: random.Random) -> list[dict]:
+    """Cases built to reach every branch of `classify_device_detail` that the mined corpus misses:
+    mDNS, Wi-Fi and LoRaWAN tags, Fast Pair models, Samsung, Remote ID, DULT, Find Hub, the
+    name rules (including Python `re` edge cases: `$` before a final newline, IGNORECASE on
+    i/ı/İ, K/K and s/ſ, `\\b` next to non-ASCII letters), surveillance clues, every manufacturer
+    decoder, UUID patterns and grades, SIG tables, rtl_433 names and vendor patterns.
+    Dicts are passed in sorted key order, the order the fixture records them in."""
+    rows = []
+
+    def rb(n):
+        return bytes(rng.getrandbits(8) for _ in range(n))
+
+    def case(**kw):
+        args = dict(vendor=None, name=None, service_uuids=None, device_class=None,
+                    manufacturer_data=None, appearance=None, service_data=None, mac=None)
+        args.update(kw)
+        for k in ("manufacturer_data", "service_data"):
+            if args[k] is not None:
+                args[k] = dict(sorted(args[k].items()))
+        out = cls.classify_device_detail(**args)
+        enc = dict(args, manufacturer_data=enc_mfg(args["manufacturer_data"]),
+                   service_data=enc_svc(args["service_data"]))
+        rows.append({"fn": "classify_device_detail", "input": enc, "output": to_json(out)})
+
+    def u128(h):
+        return f"{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
+
+    # LAN (mDNS) devices, strong and weak signals.
+    for svcs, name in (
+            (["hap-category:lock"], None), (["hap-category:camera", "_hap._tcp"], None),
+            (["hap-category:bridge"], None), (["hap-category:nothing"], None), (["HAP-CATEGORY:lock"], None),
+            (["_ipp._tcp"], None), (["_esphome._tcp"], None), (["_meshtastic._tcp"], None),
+            (["_http._tcp"], "Living Room AppleTV"), (["_http._tcp"], "Apple TV"), (["_http._tcp"], "HomePod mini"),
+            (["_http._tcp"], "AudioAccessory5,1"), (["_http._tcp"], "MacBook Pro"), (["_http._tcp"], "iMac"),
+            (["_http._tcp"], "Mac mini"), (["_http._tcp"], "macmini9,1"), (["_http._tcp"], "Mac14,2"),
+            (["_http._tcp"], "xMac14,2"), (["_http._tcp"], "Mac14,2x"), (["_http._tcp"], "Mac14,2 é"),
+            (["_http._tcp"], "Mac14,2é"), (["_http._tcp"], "éMac14,2"), (["_http._tcp"], "Mac14,"),
+            (["_http._tcp"], "Mac١٤,٢"), (["_http._tcp"], "_Mac14,2"),
+            (["_airplay._tcp"], None), (["_raop._tcp"], "Samsung TV"), (["_spotify-connect._tcp"], None),
+            (["_googlecast._tcp"], None), (["_yandexio._tcp"], None), (["_smb._tcp"], None), (["_ssh._tcp"], None),
+            (["_AIRPLAY._TCP"], None), (["_http._tcp"], None), (["_airplay._tcp"], "kitchen tv"),
+            (["_airplay._tcp", "_ipp._tcp"], None)):
+        case(service_uuids=svcs, name=name)
+    case(service_uuids=["lorawan-operator"])
+    case(service_uuids=["ble-sig:malformed"])
+    # Wi-Fi signature tags, alone and mixed.
+    for tag in ("pwnagotchi", "pineapple", "deauther", "axon-ssid", "flock-ssid", "flock-oui", "axon-oui",
+                "ezviz-ssid", "remote-id-fr", "dji-droneid", "elrs-ssid", "bodycam-oui", "shotspotter-oui",
+                "camera-oui", "osmo-ssid", "glasses-oui", "drone-oui", "radio-ssid", "hidden-cam-ssid",
+                "drone-ssid", "optic-ssid", "rc-ssid", "dashcam-ssid", "dashcam-oui", "fleetcam-oui",
+                "fleet-router-oui", "fleet-router-ssid", "radio-oui", "car-ssid", "eld-ssid", "speaker-ssid",
+                "speaker-oui", "smart-setup-ssid", "router-ssid", "porkchop", "unknown-tag", ""):
+        case(service_uuids=[f"wifi-sig:{tag}"])
+    for tags in (("flock-oui", "pwnagotchi"), ("hidden-cam-ssid", "car-ssid"), ("car-ssid", "dashcam-ssid"),
+                 ("hidden-cam-ssid", "camera-oui"), ("camera-oui", "flock-oui"), ("car-ssid", "hidden-cam-ssid"),
+                 ("unknown-tag", "car-ssid")):
+        case(service_uuids=[f"wifi-sig:{t}" for t in tags])
+    case(service_uuids=["WIFI-SIG:pwnagotchi"])
+
+    # Fast Pair: one model per registry category, unknown ids and key spellings.
+    by_type = {}
+    for mid, model in sorted(fastpair._MODELS.items()):
+        by_type.setdefault(model["device_type_raw"], mid)
+    for raw, mid in sorted(by_type.items(), key=lambda kv: str(kv[0])):
+        case(service_data={uuid16(0xFE2C): bytes.fromhex(mid)})
+    some = sorted(by_type.values())[0]
+    for key in ("0000FE2C-0000-1000-8000-00805F9B34FB", "0000fe2c", "fe2c", "0000fe2cXYZ"):
+        case(service_data={key: bytes.fromhex(some)})
+    case(service_data={uuid16(0xFE2C): bytes.fromhex(some) + b"\x00"})
+    case(service_data={uuid16(0xFE2C): b"\xfe\xdc\xba"})
+    case(service_data={uuid16(0xFE2C): b"\x00\x00\x00"})
+
+    # Samsung VD family and its service data.
+    for cls_byte in (0x01, 0x03, 0x05, 0x06, 0x02, 0x11, 0x13, 0xF6):
+        case(manufacturer_data={0x0075: bytes([0x42, 0x04, cls_byte, 0x01])})
+    case(manufacturer_data={0x0075: bytes([0x42, 0x04])})
+    case(manufacturer_data={0x0075: bytes([0x42, 0x05, 0x01])})
+    case(manufacturer_data={0x0075: b""})
+    case(service_data={uuid16(0xFD69): rb(4)})
+    case(service_data={"0000FD69": b""})
+    case(manufacturer_data={0x0075: bytes([0x42, 0x04, 0x02])}, service_data={"0000fd69": b"x"})
+
+    # Remote ID, DULT and Find Hub.
+    for value in (bytes([0x0D]) + rb(5), bytes([0x0C]) + rb(5), b"", bytes([0x0D])):
+        case(service_data={uuid16(0xFFFA): value})
+        case(service_data={"0000FFFA00001000800000805F9B34FB": value})
+    case(service_data={"0000fffa": bytes([0x0D])})
+    for value in (bytes([0x01, 0x00]), bytes([0x01]), b"", rb(8)):
+        case(service_data={uuid16(0xFCB2): value})
+    case(service_data={"0000fcb2-a": b"\x01", "0000fcb2-b": b"\x01\x01"})
+    case(service_data={"0000fcb2-a": b"\x01\x01", "0000fcb2-b": b"\x01"})
+    for first, n in ((0x40, 21), (0x41, 22), (0x40, 33), (0x41, 34), (0x42, 21), (0x40, 20), (0x40, 23)):
+        case(service_data={uuid16(0xFEAA): bytes([first]) + rb(n - 1)})
+    case(service_data={"feaa": bytes([0x40]) + rb(20)})
+
+    # Name rules ahead of the manufacturer data.
+    names = [
+        "S60845be37d53334eC", "S60845be37d53334eC\n", "S60845be37d53334eC\n\n", "S60845BE37D53334EC",
+        "S60845be37d53334eCx", "tsTPMS_01", "FOBO Tyre", "fobo", "Insta360 X3", "my INSTA360",
+        "AP-0123456789ab", "ap-0123456789AB", "AP-0123456789ab\n", "AP-0123456789abc", "AP-0123456789aK",
+        "Polar H10 12345678", "Polar OH1", "Polar Verity Sense", "Polar Ignite 3", "Polar H١", "Polar",
+        "META RB DISPLAY 1", "Meta RB Display", "Quest", "Quest 3S", "Quest-abc", "Meta Quest 3",
+        "Meta Quest", "Quester", "Quest\n", "Quest \nx", "quest",
+        "UV-PRO", " UV-PRO ", "UV-PRO\n", "uv-pro", "UV-50PRO", "GA-5WB", "VR-N75", "VR-N76", "VR-N7500",
+        "VR-N7600", "DB50-B", "ICOM BT(ID-52)", "ICOM BT-002", "KHS-55BT", "KHS-56BT", "KHS-56BTx",
+        "SSM-BT10", "SSM-BT20", "BHM-88", "PTT-Z", "PTT-AZ", "PTT-Z01", "ICOM BT(IC-705)",
+        "ICOM BT(ID-5200)", "ICOM BT-003", "walkie-talkie", "TD-H9", "TD-H9 pro", "ASB12ab3Z",
+        "ASB12ab3", "ASB12ab3Z9", "ASB12ab3é", "WM500_1A2B", "WM500_1a2b", "WM500_1A2B3",
+    ]
+    for n in names:
+        case(name=n)
+    case(name="S0123456789abcdef0", service_uuids=["00001122-0000-1000-8000-00805f9b34fb"])
+    case(name="S0123456789ABCDEF0", service_uuids=["0000112200001000800000805f9b34fb"])
+    case(name="S0123456789abcdef0\n", service_uuids=["1122"])
+    case(name="S0123456789abcdef0", service_uuids=["0000180f-0000-1000-8000-00805f9b34fb"])
+    case(name="S0123456789abcdef0")
+    for n, u, m in (("Swapfiets", ["00001580-0000-1000-8000-00805f9b34fb"], {0x020F: b"x"}),
+                    ("Swapfiets", ["00001580-0000-1000-8000-00805f9b34fb"], {0x020E: b"x"}),
+                    ("Swapfiets", ["0000180f-0000-1000-8000-00805f9b34fb"], {0x020F: b"x"}),
+                    ("swapfiets", ["00001580"], {0x020F: b"x"}),
+                    ("Swapfiets", None, {0x020F: b"x"})):
+        case(name=n, service_uuids=u, manufacturer_data=m)
+    case(name="Polar Ignite", manufacturer_data={0x006B: b""})
+    case(name="my polar", manufacturer_data={0x006B: rb(3)})
+    case(name="HUAWEI P30", manufacturer_data={0x027D: rb(3)})
+    case(name="HUAWEI P30")
+    for n, cid in (("SmartEyeglass", 0x012D), ("MOVERIO BT-40", 0x0040), ("RayNeo X2", 0x0BC6),
+                   ("SmartEyeglass", 0x0040), ("rayneo", 0x012D)):
+        case(name=n, manufacturer_data={cid: rb(2)})
+
+    # Radio accessory services, Flipper and BUSY Bar.
+    for u in ("00000001-ba2a-46c9-ae49-01b0961f68bb", "2320AE58-8394-4652-95F7-0A872AC0958F",
+              "00000001ba2a46c9ae4901b0961f68bb"):
+        case(service_uuids=[u])
+        case(service_data={u: b""})
+    for u in ("3080", "3081", "3082", "3083", "308A", uuid16(0x3081), uuid16(0x308A), "3084",
+              "0000308a-0000-1000-8000-00805f9b34fc", " 3081", "+3081"):
+        case(service_uuids=[u])
+    case(service_data={uuid16(0x3083): b"\x01"})
+    case(manufacturer_data={0x0E29: b""})
+    # Address prefixes and surveillance clues.
+    for mac in ("12:20:13:00:00:01", "12-20-13-00-00-01", "0c:fa:22:01:02:03", "80:E1:26:01:02:03",
+                "B4:1E:52:00:00:01", "b4-1e-52-00-00-01", "00:25:DF:00:00:01", "B6:1E:52:00:00:01",
+                "460649E9-2306-1FF2-1272-A8D9B9D9143D", "460649e9-2306-1ff2-1272-a8d9b9d9143d\n"):
+        case(mac=mac)
+        case(mac=mac, name="Flock")
+    for n in ("Flock", " Flock ", "FLOCK", "flck", "FlockCam", "pigvision", "PIGVİSİON", "Penguin",
+              "FS Ext Battery", "flock-123", "flck_x", "Flock ", "flock-", "Penguin-1234",
+              "penguin-1234567890123", "penguin-١٢", "fs-abcd", "FS-ABCDEF12", "fs-abc", "fs-abcdef123",
+              "ﬂock", "Axon Body 3", "AXON FLEX", "axon fleet 2", "Axon Dock", "Axon-X", "axon", "BodyWorn cam",
+              "my bodyworn", "my flock", "Condor", "falcon x", "Falconer", "the sparrow", "_condor",
+              "écondor", "condoré", "condor١", "ſparrow", "1234567890", " 1234567890\n", "123456789",
+              "١٢٣٤٥٦٧٨٩٠"):
+        case(name=n)
+        case(name=n, mac="B4:1E:52:00:00:01")
+    for m in ({0x09C8: b""}, {0x034D: b""}, {0x034D: b"", 0x09C8: b"x"}, {0x0001: b"xxBWCDEVICExx"},
+              {0x0001: b"ECIVEDCWB"}, {0x0001: b"BWCDEVIC"}):
+        case(manufacturer_data=m)
+    case(service_data={uuid16(0x1234): b"..BWCDEVICE"})
+    for us in (["e8ccbb38-9532-46a8-9fe5-1814df172e6f"], ["E8CCBB38-9532-46A8-9FE5-1814DF172E6F"],
+               ["3100"], ["3500"], ["30ff"], ["3501"], ["3100", "3101"], ["3100", "3100"],
+               [uuid16(0x3200), "3201"], ["fc81"], ["FE6B", "fe6c"], ["0000fc81-0000-1000-8000-00805f9b34fb"]):
+        case(service_uuids=us)
+        case(service_uuids=us, name="flock")
+        case(service_uuids=us, mac="B4:1E:52:00:00:01")
+    case(service_data={"e8ccbb38-9532-46a8-9fe5-1814df172e6f": b""}, mac="B4:1E:52:00:00:01")
+    case(name="condor", manufacturer_data={0x09C8: b""})
+    # \b beside non-ASCII characters: a combining accent is not a word character, an accented
+    # letter is.
+    # U+24B6 and U+0BBE are alphabetic to Rust's `char::is_alphanumeric` but not `str.isalnum()`.
+    for n in ("condor\u0301x", "condor\u00e9x", "\u0301falcon", "\u00e9falcon", "sparrow\u00b7", "condor\u24b6",
+              "\u0bbefalcon"):
+        case(name=n, mac="B4:1E:52:00:00:01")
+    for n in ("Mac14,2\u00b7", "\u00b7Mac14,2", "Mac14,2\u0301", "\u00aaMac14,2", "Mac14,2\u0bbe", "\u24b6Mac14,2"):
+        case(service_uuids=["_http._tcp"], name=n)
+    case(name="1234567890", service_uuids=["3100"])
+    case(name="Axon Body 3", manufacturer_data={0x034D: b""})
+    case(name="BodyWorn", service_uuids=["fc81"])
+
+    # Manufacturer-data decoders.
+    tesla = bytes.fromhex("74278bdab64445208f0c720eaf059935")
+    aruba = bytes.fromhex("4152554ef99b4a3b86d0947070693a78")
+    atrius = bytes.fromhex("5993a94c7d974df79abfe493bfd5d000")
+    for m in ({0x01AB: b""}, {0x10F9: b"x"}, {0x060C: b"x"}, {0x0D53: b"x"}, {0x03C2: b"x"},
+              {0x058E: b"..META_RB_GLASS.."}, {0x058E: b"META_RB_GLAS"}, {0x058E: b""},
+              {0x012E: b""}, {0x0124: b""}, {0x0BDE: b""}, {0x0199: b""}, {0x01D1: b""}, {0x013B: b""},
+              {0x0725: b""}, {0x05BA: b""}, {0x014B: b""}, {0x015E: b""}, {0x0C64: b""}, {0x0196: b""},
+              {0x08AA: (112).to_bytes(2, "little")}, {0x08AA: (126).to_bytes(2, "little") + b"x"},
+              {0x08AA: (6).to_bytes(2, "little")}, {0x08AA: (34).to_bytes(2, "little")},
+              {0x08AA: (4500).to_bytes(2, "little")}, {0x08AA: (999).to_bytes(2, "little")}, {0x08AA: b"\x70"},
+              {0x08AA: b""},
+              {0x0006: bytes([1, 0x01])}, {0x0006: bytes([1, 0x26])}, {0x0006: bytes([1, 0x07])},
+              {0x0006: bytes([1, 0x08])}, {0x0006: bytes([1, 0x09])}, {0x0006: bytes([1, 0x0B])},
+              {0x0006: bytes([1, 0x0C])}, {0x0006: bytes([1, 0x0D])}, {0x0006: bytes([1, 0x0E])},
+              {0x0006: bytes([1, 0x0F])}, {0x0006: bytes([1, 0x10])}, {0x0006: bytes([1, 0x02])},
+              {0x0006: bytes([2, 0x09])}, {0x0006: bytes([1])},
+              {0x004C: bytes([0x12, 0x02, 0, 0])}, {0x004C: bytes([0x07, 0x01, 0x05])},
+              {0x004C: bytes([0x07, 0x03, 0x01, 0x0e, 0x20])}, {0x004C: bytes([0x03, 0x01, 0])},
+              {0x004C: bytes([0x06, 0x01, 0])}, {0x004C: bytes([0x08, 0x07, 0, 0, 0, 0, 0, 7, 0])},
+              {0x004C: bytes([0x08, 0x07, 0, 0, 0, 0, 0, 6, 0])}, {0x004C: bytes([0x08, 0x06, 0, 0, 0, 0, 0, 7])},
+              {0x004C: bytes([0x02, 0x15]) + tesla + rb(5)}, {0x004C: bytes([0x02, 0x15]) + aruba + rb(5)},
+              {0x004C: bytes([0x02, 0x15]) + atrius + rb(5)}, {0x004C: bytes([0x02, 0x14]) + rb(20)},
+              {0x004C: bytes([0x02, 0x16]) + rb(22)}, {0x004C: bytes([0x02, 0x15]) + rb(10)},
+              {0x004C: bytes([0x16, 0x01, 0, 0x12, 0x01, 0])}, {0x004C: bytes([0x16, 0x00, 0x12, 0x01, 0])},
+              {0x004C: bytes([0x16, 0x05, 0, 0x12, 0x01, 0])}, {0x004C: bytes([0x10, 0x02, 0x07, 0x00])},
+              {0x004C: bytes([0x0C, 0x01, 0x00])}, {0x004C: bytes([0x16, 0x01, 0x00])}, {0x004C: b""},
+              {0x004C: bytes([0x0F, 0x02, 0, 0, 0x10, 0x02, 0, 0])}, {0x004C: bytes([0x10])},
+              {0x011B: b"\x08"}, {0x011B: b"\x07"}, {0x011B: b""},
+              {0x0723: b""}, {0x0915: b""}, {0x0826: b""}, {0x0977: b""}, {0x0BA6: b""}, {0x0A10: b""},
+              {0x05EB: b""}, {0x011F: b""}, {0x0120: b""}, {0x020B: b""}, {0x0C34: b""},
+              {0x0B99: b""}, {0x0601: b""}, {0x0E32: b""}, {0x0B6B: b""},
+              {0x0878: b""}, {0x0434: b""}, {0x06A8: b""},
+              {0x004C: bytes([0x12, 0x02, 0, 0]), 0x0006: bytes([1, 0x09])},
+              {0x01AB: b"", 0x012E: b""}):
+        case(manufacturer_data=m)
+        case(manufacturer_data=m, name="Galaxy Watch 6", vendor="Apple, Inc.")
+
+    # Service UUID patterns (all of them), their grades, and service-data keys.
+    for pattern in [p for p, _ in cls.SERVICE_UUID_PATTERNS]:
+        full = (pattern + "0" * 32)[:32] if len(pattern) < 32 else pattern
+        case(service_uuids=[u128(full)])
+        case(service_data={u128(full): b""})
+    for us in (["0000180D"], ["x6e40fec1y"], ["0000180d", "6e40fec1"], ["6e40fec1", "0000180d"],
+               ["00002a00-0000-1000-8000-00805f9b34fb"], ["0000-180d"]):
+        case(service_uuids=us)
+    # Appearance and device class edges.
+    for a in (-64, -1, 0, 63, 64, 2688, 2752, 4096, 65535, 1 << 40):
+        case(appearance=a)
+    for dc in (-256, -1, 0x1F00, 0x0900, 0x0A00, 1 << 40):
+        case(device_class=dc)
+    # SIG member UUIDs and company ids, in every key form.
+    import bluewatch.sigtypes as sig  # noqa: E402  (frozen 2.1 code)
+    for u in sorted(sig.SIG_UUID_TYPES):
+        case(service_uuids=[f"{u:04x}"])
+        case(service_data={uuid16(u).upper(): b""})
+    for c in sorted(sig.SIG_COMPANY_TYPES):
+        case(manufacturer_data={c: rb(2)})
+    case(service_uuids=["0000-fe-ed"])
+    case(service_uuids=[" 1802"])
+    case(service_uuids=["0x1802"])
+    case(service_uuids=["18_02"])
+    case(service_uuids=["0000 1820000010008000 0805f9b34fb"])
+    case(manufacturer_data={0x0001: b"", 0x0043: b"", 0x0055: b""})
+    # 2.1 slices UUID strings by code point, so non-ASCII digits in the short part still count.
+    for u in ("0000\u0663\u0660\u0668\u0661-0000-1000-8000-00805f9b34fb", "0000\u0661\u0668\u0660\u0662-0000-1000-8000-00805f9b34fb",
+              "\u0663\u0660\u0668\u0661", "0000\u0663\u0660\u0668\u0661"):
+        case(service_uuids=[u])
+    # Keys that are not hex. 2.1 sigtypes._short raises ValueError on a SIG-base key with a non-hex
+    # short part (see docs/dev/follow-ups.md), so that form only appears where an earlier rule wins.
+    case(service_uuids=["zzzz"])
+    case(service_uuids=["0000zzzz-0000-1000-8000-00805f9b34fb"], manufacturer_data={0x0E29: b""})
+    case(service_uuids=["0000zzzz-0000-1000-8000-00805f9b34fb"], manufacturer_data={0x004C: bytes([0x12, 0x02, 0, 0])})
+
+    # Names after the UUID checks: serial modules, drones, trackers, catalog rules, words, rtl_433.
+    names = [
+        "HC-03", "HC-05", "HC-06", "HC-07", "HM-10", "HMSoft", "CC41-A", "AT-09", "BT05", "MLT-BT05",
+        "JDY-08", "JDY-10", "JDY-16", "JDY-31", "JDY-31\n", "JDY-32", "MeshCore-abc", "my Meshtastic",
+        "UVC G4 Instant", "UVC G4 instant", "Skydio 2", "Autel EVO", "Hover X1", "HOVERAir", "ANAFI Ai",
+        "Bebop 2", "TELLO-123", "rmtt-1", "Potensic", "Holy Stone", "hubsan", "Yuneec", "SwellPro",
+        "Crazyflie", "Parrot SkyController 4", "Power2000", "P mesh", "lime-123", "lime-123\n", "lime-",
+        "lime-١٢", "Chipolo ONE", "Pebblebee", "moto tag", "Moto Tag", "LOCKLY x", "Lockly", "Kwikset",
+        "Helium hotspot", "Fieldy", "Plaud Note", "Plaud NotePin",
+        "sps", "tps", "TP357", "TP399x", "TP3٣5", "TP34", "GVH5075", "GVH5١٢٣", "Govee_H5177", "Aranet4 1",
+        "ATC_A1B2C3", "ATC_a1b2c3", "ATC_A1B2C3\n", "Ruuvi 1A2B", "Ruuvi 1A2B3", "sps\n", "sps\nx",
+        "Feniex 4200", "70mai Dash", "BlackVue", "OBDII", "OBD BLE", "OBD2", "OBD2x", "Galaxy Buds2",
+        "Buds FE", "soundcore", "Galaxy Watch", "WHOOP", "Hume", "[AV] Soundbar", "[TV] Samsung",
+        "My QLED", "The Frame", "Crystal UHD", "UN55CU7000", "CU8000", "CU9000", "ET-2850 Series",
+        "ET- Series", "ET-x Series\n", "ET-\nx Series", "U6-Lite", "UXG", "MJ_HT_V1", "LYWSD03MMC",
+        "LYWSD02", "MHO-C401", "LAP-V201S", "Core300S", "MELK-OA", "NEEWER", "Platco", "SleepTracker",
+        "Cardo", "Cardo\n", "Cardo x", "FREECOM 4", "TOZO", "ELK-BLEDO", "GLI1050", "GR-AC_1",
+        "LG S77S", "[LG_MicrowaveOven]", "[LG_Oven]", "[LG_Refrigerator]", "[LG_Wall-Mount A/C]",
+        "[LG_Washer]", "[LG_Window A/C]", "[LG_Dryer]", "LG_Speaker", "GM_PEPS", "Mazda3_SPL",
+        "Mazda_SPL", "Mazda_SPL\n", "Mazda_SPLx", "ClearSky Smart Fleet", "ROVE", "ROVE R2", "ROVEr",
+        "ROVE1", "ROVEé", "Mentra_Live", "XyBLE_1", "Even G2_1", "Solos", "AIRGO", "AİrGo", "aırgo",
+        "xreal", "Nreal", "inmo", "Rokid", "Echo Frames", "monocle", "RNode 1A2b", "RNode 1A2", "Burris_BTH",
+        "Nighthunter X", "Nighthunter-", "Nighthunter", "STEINER Thermal Handheld", "Steiner LRF",
+        "LRF X", "LRF1535", "WirelessONE-1", "DL-0123456789", "DL-012345678", "DL-0123456789\n",
+        "DL-01234567890", "DEI-1", "LCIRemote", "ArrowQ", "Kia ", "AABL", "SmartSolar ", "SmartShunt ",
+        "Cerbo GX ", "BlueParrott", "No Connect TB 1", "OontZ", "ST-NIMBUS", "My AMBEO Soundbar", "DREO",
+        "ALPHA HWR", "LEDnetWF", "LHB-1", "PrepWizard", "Pura-1", "PCar-1", "Rinnai 1", "TM5040 1", "Kuna",
+        "VIVINT-HUB-1", "DBC350_1", "HALIBUT2-1", "iTAG", "itag", "iTAG\n", "ResMed 11", "PORKCHOP",
+        "PORKCHOP\n", "PORKCHOPx", "M5PORKCHOP",
+        "My iPhone", "android", "Pixel 8", "Galaxy S24", "Galaxy Z", "iPad", "Tab S9", "tablet",
+        "MacBook Air", "ThinkPad", "XPS 13", "laptop", "iMac", "Mac mini", "Mac Pro", "desktop", "watch",
+        "Band 8", "Mi Band", "AirPods", "buds", "earbuds", "headphone", "HomePod", "Echo Dot", "speaker",
+        "Living TV", "Roku", "Firestick", "Chromecast", "car", "vehicle", "Model 3", "Model Y", "Model S",
+        "TPMS", "Ford", "Lincoln", "Honda", "Acura", "Hyundai", "Genesis", "Toyota", "Lexus", "Nissan",
+        "Infiniti", "Subaru", "BMW", "Volkswagen", "Porsche", "Jaguar", "Land Rover", "Range Rover", "BYD",
+        "LaCrosse-TX141", "La Crosse", "Bresser-5in1", "Auriol", "FineOffset", "Fine Offset", "Oregon-THGR",
+        "Oregon Scientific", "Nexus-TH", "WH1080", "WH31", "WH51", "WH65", "WH80", "WH90", "WH45", "WS80",
+        "WS90", "Somfy", "Nice-Flor", "Dickert", "Proflame", "Instat", "Watts-Vision", "Honeywell-ActivLink",
+        "ELRO-DB", "Chuango", "Cavius", "HCS200", "HCS300", "KeeLoq", "Secplus", "Wireless-MBus", "M-Bus",
+        "ERT-SCM", "SCMplus", "IDM", "NETIDM", "Neptune-R900", "Badger-ORION", "Mueller-HotRod",
+        "AradMsMeter", "Flowis", "LandisGyr-GS", "IKEA-Sparsnas", "Efergy", "CurrentCost", "emonTx",
+        "ESA-x000", "ELV-EM1000", "ESIC-EMT7110", "Clipsal-CMR113", "Blueline-PowerCost", "GEO-minim",
+        "Revolt-1", "revolt", "İMAC", "ǅ",
+    ]
+    for n in names:
+        case(name=n)
+    case(name="UVC G4 Instant", device_class=0x0200)
+    case(name="nothing here", device_class=0x0200)
+    case(name="", device_class=0x0100, vendor="Apple")
+    case(name="", service_uuids=[])
+
+    # Vendor patterns, the randomized-address rule for Apple, and the final mDNS fallback.
+    for v in [p for p, _ in cls.VENDOR_PATTERNS] + ["APPLE INC.", "Nothing Technology", "Bosch", ""]:
+        case(vendor=v)
+    for mac in ("5A:11:22:33:44:55", "58:11:22:33:44:55", "zz:11", "-3:11", "7:", " 6 :x", "", "0x2:1",
+                "1_2:3", "460649E9-2306-1FF2-1272-A8D9B9D9143D", "١٢:00", "fffffffffffffffffff6:1"):
+        case(vendor="Apple Inc.", mac=mac)
+        case(vendor="Apple Inc. Samsung Electronics", mac=mac)
+    case(vendor="Apple Inc.", mac="5A:11:22:33:44:55", service_uuids=["_airplay._tcp"])
+    case(vendor="Unknown", service_uuids=["_smb._tcp"], name="nothing")
+    return rows
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     root, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     assert_offline()
     sys.path.insert(0, str(root))
-    from bluewatch import advdecode, classifier, rpa  # noqa: E402  (frozen 2.1 code)
+    from bluewatch import advdecode, classifier, fastpair_models, rpa  # noqa: E402  (frozen 2.1 code)
 
     out.mkdir(parents=True, exist_ok=True)
     pkg = root / "bluewatch"
@@ -390,7 +708,9 @@ def main() -> int:
     write(out, "advdecode",
           export_advdecode(advdecode, (pkg / "advdecode.py").read_text(), random.Random(SEED + 1))
           + export_advdecode_targeted(advdecode, random.Random(SEED + 3)))
-    write(out, "classifier", export_classifier(classifier, (pkg / "classifier.py").read_text(), random.Random(SEED + 2)))
+    write(out, "classifier",
+          export_classifier(classifier, (pkg / "classifier.py").read_text(), random.Random(SEED + 2))
+          + export_classifier_targeted(classifier, fastpair_models, random.Random(SEED + 4)))
     return 0
 
 
