@@ -33,4 +33,5 @@ doc-valid-idents = [
   "DevAddr",
   "NetID",
   "NwkID",
+  "BlueWatch",
 ]

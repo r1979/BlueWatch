@@ -16,7 +16,7 @@ use crate::{Error, Result, Store};
 /// Key the [`Settings`] are kept under.
 pub const SETTINGS_KEY: &str = "settings";
 
-fn secret_context(name: &str) -> String {
+pub(crate) fn secret_context(name: &str) -> String {
     format!("secret:{name}")
 }
 

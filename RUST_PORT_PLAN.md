@@ -198,6 +198,7 @@ Facts:
 - **Databases (SQLCipher builds):** monitor DB `bluewatch.db` (at-rest key provider, ADR-024), per-case stores (case key, v3.2).
 - **`bluewatch-import`:** streaming, resumable, progress shown, can run on another machine. Converts local times to UTC. Never writes to the source. Tested on real DBs ≥ 10 GB.
 - **Passwords are not imported.** The first login uses a one-time code printed by the importer.
+- **Importer status (P2):** tables, settings (credentials as secrets; settings no v1 setting covers yet kept verbatim under `legacy_v21` for the phases that own them) and hourly presence are imported and resume after a stop. The one-time login code arrives with `bw-auth`.
 - **Parity:** semantically equal, normalised results (UTC, v1 shapes, §11 exclusions).
 - **Fixture exporter:** Python 2.1 with `pip --require-hashes` in a network-less container. Outputs committed once and reviewed. Never part of the build.
 
@@ -651,6 +652,7 @@ Python is not patched. Parity tests exclude these explicitly.
 | D13 | open alerts with the same last-seen time come in no set order | `db.py:get_open_type_alerts` | ties by newest alert first |
 | D14 | mesh nodes, links, telemetry, positions and hits with the same time come in no set order; a hashtag over 40 characters is checked for repeats before it is cut, so two can end up the same | `db.py:get_mesh_*`, `set_mesh_settings` | ties by key; repeats checked after the cut |
 | D15 | sub-GHz band buckets, band events, readings and hits with the same time come in no set order (a `LIMIT` can cut ties at random); readings and hits are pruned at most hourly, so expired rows can still be read | `db.py:get_rf_*`, `save_rf_reading`, `save_rf_hit` | ties by key; every save prunes |
+| D16 | local wall-clock times are stored without their offset: a time in the repeated hour when the clocks go back cannot tell which pass it was, and hourly presence keys are local hours, which are not UTC hours in zones off by a fraction of an hour | `db.py` (every `datetime.now().isoformat()`), `hourly_seen` | `bluewatch-import` reads such a time as its first pass (Python's `fold=0`); hourly presence is rebuilt from the imported sightings in UTC hours, plus 2.1's own hours mapped to the UTC hour they start in |
 
 ---
 

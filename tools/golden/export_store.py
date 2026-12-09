@@ -1036,6 +1036,250 @@ async def run_rf_scenario(db, n: int, rng: random.Random) -> dict:
             "steps": steps}
 
 
+IMPORT_ZONE = "Europe/Rome"
+# 2026-10-24 22:00 UTC: local midnight two hours before the clocks go back (25 Oct 03:00 CEST).
+IMPORT_START_MS = 1_792_879_200_000
+SETTING_VALUES = {
+    "ntfy_topic": ["", "bw-alerts"], "ntfy_enabled": ["0", "1", "yes"], "ntfy_server": ["", "https://n.example"],
+    "ntfy_token": ["", "tk_123"], "notify_new_device": ["1"], "type_alert_types": ["", "drone,,flipper", "camera"],
+    "watched_absence_minutes": ["45", " 12 ", "-5", "x"], "heartbeat_url": ["", "https://hb.example/x"],
+    "heartbeat_interval": ["60", "1.5"], "prune_days": ["+30", "0"], "web_port": ["", "8080", "70000"],
+    "min_alert_confidence": ["", "medium", "HIGH"], "watch_names": ["veh\n  \n *cam* \n", ""],
+    "trusted_ssids": ["home\nwork\n"], "rf_jam_threshold_db": ["15"], "auth_enabled": ["1"],
+    "auth_username": ["admin"], "auth_password_hash": ["abc"], "wigle_api_name": ["AID1"],
+    "wigle_api_token": ["", "wt"], "site_token_hash": ["deadbeef"], "sites": ['[{"name": "b"}]'],
+    "exclude_list": ["AA:BB:CC\n# x\n"], "mesh_config": ['{"region": "EU", "tx_key": "k1"}', "{bad"],
+    "mesh_meshtastic": [" /dev/ttyUSB0 "], "mesh_keep_days": ["7", "x"], "mesh_sniffers": ["a\n\n b \n"],
+    "mesh_hashtags": ["x #y  " + "z" * 50], "rtl433_enabled": ["0", "1"], "rtl433_frequencies": ["", "315M"],
+    "rtl433_meters": ["eu", "us"], "classifier_version": ["7"], "hourly_seen_backfill": ["1"],
+}
+
+
+def local_ms(s) -> int | None:
+    """2.1's naive local time as UTC ms; the repeated hour reads as its first pass (fold=0)."""
+    if s is None:
+        return None
+    try:
+        return to_ms(datetime.fromisoformat(str(s)))
+    except ValueError:
+        return None
+
+
+def utc_ms(s) -> int | None:
+    from datetime import timezone
+
+    if s is None:
+        return None
+    try:
+        return to_ms(datetime.fromisoformat(str(s)).replace(tzinfo=timezone.utc))
+    except ValueError:
+        return None
+
+
+async def build_import_source(db, pool: dict, rng: random.Random) -> None:
+    """A 2.1 database written by 2.1 itself over the end of summer time, plus rows that a
+    long-lived 2.1 database can hold (orphans, unparsable values)."""
+    import aiosqlite
+
+    Clock.now = datetime.fromtimestamp(IMPORT_START_MS / 1000)
+    # Two HomeKit categories on one device make 2.1's type depend on set order (the hash
+    # seed, which `python -I` leaves random); the stored type is copied as is anyway.
+    uuids = [u for u in pool["uuids"] if not any(x.startswith("hap-category:") for x in u)]
+    for k, vals in SETTING_VALUES.items():
+        if rng.random() < 0.85:
+            await db.set_setting(k, rng.choice(vals))
+    top = await db.create_group("Cars", "#ff0000", "🚗")
+    sub = await db.create_group("Mine", parent_id=top.id)
+    await db.create_group("Deep", parent_id=sub.id)
+    irks = [bytes(rng.randrange(256) for _ in range(16)).hex() for _ in range(2)]
+    for i, k in enumerate(irks):
+        await db.add_irk_key(f"key{i}", k)
+    await db.add_custom_type("my-type", "🛰", "Satellite")
+    macs = [random_mac(rng, rng.random() < 0.6) for _ in range(12)] + [rpa_for(bytes.fromhex(irks[0]), rng)]
+    ear = await db.create_ear("garden", "h" * 64, "abcd")
+    nodes = sorted({f"!{rng.randrange(1 << 32):08x}" for _ in range(5)})
+    ids: list = []
+    t = IMPORT_START_MS + 500
+    for _ in range(600):
+        t += rng.choice([20_000, 60_000, 300_000, 600_000, 1_800_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        r = rng.random()
+        mac = rng.choice(macs)
+        if r < 0.55:
+            rf_state = {"model": "Acurite-Tower", "temperature_C": rng.randrange(-50, 300) / 10} \
+                if rng.random() < 0.05 else None
+            await db.upsert_device(
+                mac, vendor=rng.choice(pool["vendors"]) if rng.random() < 0.1 else None,
+                friendly_name=rng.choice(pool["names"]) if rng.random() < 0.3 else None,
+                rssi=rng.randrange(-95, -35) if rng.random() < 0.9 else None,
+                service_uuids=rng.choice(uuids) + (["ble-sig:malformed"] if rng.random() < 0.05 else [])
+                if rng.random() < 0.4 else None,
+                bt_type="rf" if rf_state else rng.choice(["ble", "ble", "classic"]),
+                manufacturer_data={k: bytes.fromhex(v) for k, v in rng.choice(pool["mfg"])}
+                if rng.random() < 0.6 else None,
+                service_data={k: bytes.fromhex(v) for k, v in rng.choice(pool["svc"])} if rng.random() < 0.4 else None,
+                appearance=rng.choice([None, 64, 192]), rf_state=rf_state)
+        elif r < 0.6:
+            await db.set_watched(mac, rng.random() < 0.7)
+            await db.set_device_group(mac, rng.choice([top.id, sub.id, None]))
+            await db.set_device_notes(mac, rng.choice([None, "garage\nleft"]))
+            await db.set_device_confidence(mac, rng.choice([None, "high"]))
+            await db.set_device_notify(mac, "arrive", rng.choice([None, "off", "temp"]), 2)
+        elif r < 0.63:
+            await db.merge_devices_into_identity(rng.sample(macs, 2), rng.choice(["Pat", "Car"]))
+        elif r < 0.68:
+            await db.record_type_alerts(["phone", "audio", "tracker"], 5, 45, "low")
+            if rng.random() < 0.3:
+                await db.dismiss_type_alert(None)
+        elif r < 0.72:
+            await db.note_ear_contact(ear, "10.0.0.9", "ear/1.0", 3)
+            await db.record_ear_heard([(mac, ear, rng.choice(["ble", "wifi"]), 0, -60, -50, 2)])
+        elif r < 0.75:
+            await db.save_crowd_bucket(rng.choice([1, 5, 10]), Clock.now.replace(second=0, microsecond=0),
+                                       {"people": rng.randrange(9), "devices": rng.randrange(20),
+                                        "addresses": rng.randrange(30)})
+        elif r < 0.87:
+            await rf_step(db, rng, t)
+        else:
+            await mesh_step(db, rng, t, nodes, ids)
+    async with aiosqlite.connect(db.DB_PATH) as c:
+        # CURRENT_TIMESTAMP columns hold the real clock: pin them so the fixture is reproducible.
+        await c.execute("UPDATE identities SET created_at = '2026-10-24 21:00:00'")
+        await c.execute("UPDATE irk_keys SET created_at = '2026-10-24 21:00:01'")
+        await c.execute("DELETE FROM rf_log WHERE id NOT IN (SELECT id FROM rf_log ORDER BY id DESC LIMIT 200)")
+        await c.execute("UPDATE rf_log SET timestamp = '2026-10-25 00:30:' || printf('%02d', id % 60)")
+        await c.execute("INSERT INTO wigle_lookup_cache (mac, vendor, checked_at) VALUES "
+                        "('00:11:22:33:44:55', 'Acme', '2026-10-25 01:15:00'), ('00:11:22:33:44:56', NULL, '2026-10-26 09:00:00')")
+        await c.execute("INSERT INTO name_vendor_map (name, vendor) VALUES ('Pixel 9', 'Google')")
+        # What a long-lived 2.1 database can hold.
+        await c.execute("INSERT INTO sightings (mac, timestamp, rssi) VALUES ('AA:AA:AA:AA:AA:AA', "
+                        "'2026-10-25T10:00:00', -50), (?, 'yesterday', -40)", (macs[0],))
+        await c.execute("INSERT INTO hourly_seen (hour, mac) VALUES ('2026-10-25T02', ?), ('garbage', ?)",
+                        (macs[1], macs[1]))
+        await c.execute("INSERT INTO devices (mac, bt_type, first_seen, last_seen, ignored, manufacturer_data,"
+                        " service_uuids) VALUES ('ZZ:ZZ', 'zigbee', '2026-10-25T01:00:00', NULL, NULL, NULL, NULL),"
+                        " ('11:22:33:44:55:66', NULL, 'never', '2026-10-25T02:30:00', 1, '{\"x\": \"00\"}', 'oops')")
+        await c.execute("INSERT INTO ear_heard (mac, ear_id, listener, last_heard, hits) VALUES "
+                        "(?, 99, 'ble', '2026-10-25T03:00:00', 1)", (macs[2],))
+        await c.execute("INSERT INTO crowd_buckets (minutes, bucket, people, devices, addresses) VALUES "
+                        "(7, '2026-10-25T03:00', 1, 1, 1)")
+        await c.execute("INSERT INTO mesh_links (network, a, b, packets, last_seen) VALUES "
+                        "('meshcore', 'zz', 'aa', 1, '2026-10-25T01:00:00')")
+        await c.execute("INSERT INTO rf_readings (device_key, ts, values_json) VALUES "
+                        "('bad', '2026-10-25T01:00:00', '{\"model\": \"x\"}')")
+        await c.execute("INSERT INTO type_alerts (mac, reason, first_seen, last_seen) VALUES "
+                        "('00:00:00:00:00:01', 'odd', '2026-10-25T01:00:00', '2026-10-25T01:00:00')")
+        await c.execute("INSERT INTO device_groups (id, name, parent_id) VALUES (40, 'Loop', 40), (41, 'Lost', 77)")
+        await c.commit()
+
+
+def expected_rows(con) -> dict:
+    """The v1 rows the import must produce, derived independently with Python's own clock."""
+    q = lambda sql, *a: con.execute(sql, a).fetchall()  # noqa: E731
+    out: dict = {}
+    groups = {i: p for i, p in q("SELECT id, parent_id FROM device_groups")}
+    out["device_groups"] = [[i, n, c or "#3b82f6", ic or "📁",
+                             p if p is not None and p != i and p in groups and groups[p] is None else None]
+                            for i, n, c, ic, p in q("SELECT id, name, color, icon, parent_id FROM device_groups ORDER BY id")]
+    known = {m for (m,) in q("SELECT mac FROM devices WHERE bt_type IS NULL OR bt_type IN "
+                             "('ble','classic','both','wifi','lan','rf','lora')")}
+    out["sightings"] = sorted([m, local_ms(ts), r] for m, ts, r in q("SELECT mac, timestamp, rssi FROM sightings")
+                              if m in known and local_ms(ts) is not None)
+    hours = set()
+    for h, m in q("SELECT hour, mac FROM hourly_seen"):
+        ms = local_ms(h)
+        if m in known and ms is not None:
+            hours.add((ms - ms % 3_600_000, m))
+    for m, ms, _ in out["sightings"]:
+        hours.add((ms - ms % 3_600_000, m))
+    out["hourly_seen"] = sorted(list(x) for x in hours)
+    out["identities"] = [[i, n, utc_ms(c)] for i, n, c in q("SELECT id, name, created_at FROM identities ORDER BY id")]
+    out["type_alerts"] = [[i, m, d, r or "type", local_ms(f), local_ms(la), local_ms(di)] for i, m, d, r, f, la, di in
+                          q("SELECT id, mac, device_type, reason, first_seen, last_seen, dismissed_at FROM type_alerts "
+                            "ORDER BY id") if (r or "type") in ("type", "watched")]
+    out["ears"] = [[i, n, local_ms(c), local_ms(lc), a, sw, h] for i, n, c, lc, a, sw, h in
+                   q("SELECT id, name, created_at, last_contact, last_address, software, heard_total FROM ears")]
+    ears = {i for (i,) in q("SELECT id FROM ears")}
+    out["ear_heard"] = sorted([m, e, li, local_ms(lh), lr, br, h] for m, e, li, lh, lr, br, h in
+                              q("SELECT mac, ear_id, listener, last_heard, last_rssi, best_rssi, hits FROM ear_heard")
+                              if m in known and e in ears)
+    out["crowd_buckets"] = sorted([mi, local_ms(b), p, d, a] for mi, b, p, d, a in
+                                  q("SELECT minutes, bucket, people, devices, addresses FROM crowd_buckets")
+                                  if mi in (1, 5, 10))
+    out["wigle_lookup_cache"] = [[m, v, utc_ms(c)] for m, v, c in
+                                 q("SELECT mac, vendor, checked_at FROM wigle_lookup_cache ORDER BY mac")]
+    out["rf_log"] = [[i, utc_ms(ts), m, k, r, json.loads(raw)] for i, ts, m, k, r, raw in
+                     q("SELECT id, timestamp, model, device_key, rssi, raw_json FROM rf_log ORDER BY id")]
+    out["rf_band"] = sorted([f, local_ms(b), a, mx, n, d] for f, b, a, mx, n, d in
+                            q("SELECT freq, bucket, avg, max, n, decodes FROM rf_band"))
+    out["rf_band_events"] = sorted([f, local_ms(s), local_ms(e), b, p] for f, s, e, b, p in
+                                   q("SELECT freq, started, ended, baseline, peak FROM rf_band_events"))
+    out["rf_hits"] = sorted([k, local_ms(ts), c, i] for k, ts, c, i in q("SELECT key, ts, cat, info FROM rf_hits"))
+    readings = []
+    for k, ts, v, r in q("SELECT device_key, ts, values_json, rssi FROM rf_readings"):
+        vals = json.loads(v)
+        if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in vals.values()):
+            readings.append([k, local_ms(ts), vals, r])
+    out["rf_readings"] = sorted(readings, key=lambda x: (x[0], x[1]))
+    out["mesh_messages"] = [[i, local_ms(ra), n, t, rp] for i, ra, n, t, rp in
+                            q("SELECT id, received_at, network, text, repeats FROM mesh_messages ORDER BY id")]
+    out["mesh_nodes"] = sorted([n, node, local_ms(f), local_ms(la), p, local_ms(ta)] for n, node, f, la, p, ta in
+                               q("SELECT network, node, first_seen, last_seen, packets, telemetry_at FROM mesh_nodes"))
+    out["mesh_hits"] = sorted([n, node, local_ms(ts)] for n, node, ts in q("SELECT network, node, ts FROM mesh_hits"))
+    out["mesh_signal"] = sorted([n, local_ms(ts), p] for n, ts, p in q("SELECT network, ts, packets FROM mesh_signal"))
+    out["mesh_links"] = sorted([n, a, b, p, local_ms(ls)] for n, a, b, p, ls in
+                               q("SELECT network, a, b, packets, last_seen FROM mesh_links") if a < b)
+    out["mesh_telemetry"] = sorted([n, node, local_ms(ts), b] for n, node, ts, b in
+                                   q("SELECT network, node, ts, battery FROM mesh_telemetry"))
+    out["mesh_positions"] = sorted([n, node, local_ms(ts), la, lo] for n, node, ts, la, lo in
+                                   q("SELECT network, node, ts, lat, lon FROM mesh_positions"))
+    out["counts"] = {t: q(f"SELECT count(*) FROM {t}")[0][0] for t in
+                     ["devices", "sightings", "irk_keys", "custom_types", "name_vendor_map", "settings"]}
+    return out
+
+
+async def run_import_export(db, pool: dict, rng: random.Random, tmp: str) -> tuple[str, dict]:
+    import sqlite3
+
+    os.environ["TZ"] = IMPORT_ZONE
+    time.tzset()
+    try:
+        db.DB_PATH = Path(tmp) / "v21.db"
+        await db.init_db()
+        await build_import_source(db, pool, rng)
+        settings = dataclasses.asdict(await db.get_settings())
+        mesh = await db.get_mesh_settings()
+        enabled, freqs = await db.get_rtl433_settings()
+        con = sqlite3.connect(db.DB_PATH)
+        raw = {k: v for k, v in con.execute("SELECT key, value FROM settings")}
+        devices = {}
+        idents = dict(con.execute("SELECT id, name FROM identities"))
+        for (mac,) in con.execute("SELECT mac FROM devices WHERE bt_type IS NULL OR bt_type IN "
+                                  "('ble','classic','both','wifi','lan','rf','lora') ORDER BY mac"):
+            try:
+                dev = await db.get_device(mac)
+            except ValueError:
+                # 2.1 cannot read this row back; the import keeps it with the times it can parse.
+                fs, ls = con.execute("SELECT first_seen, last_seen FROM devices WHERE mac = ?", (mac,)).fetchone()
+                devices[mac] = {"unreadable": True, "first_seen_ms": local_ms(fs), "last_seen_ms": local_ms(ls)}
+                continue
+            snap = snapshot(dev, idents)
+            snap.update(edit_snapshot(dev))
+            snap["first_seen_ms"] = local_ms(con.execute("SELECT first_seen FROM devices WHERE mac = ?",
+                                                         (mac,)).fetchone()[0])
+            snap["group_id"] = dev.group_id
+            devices[mac] = snap
+        expected = {"zone": IMPORT_ZONE, "settings_21": settings, "mesh_21": mesh,
+                    "rf_21": {"enabled": enabled, "frequencies": freqs, "meters": await db.get_rtl433_meters()},
+                    "raw_settings": raw, "devices": devices, "rows": expected_rows(con)}
+        dump = "\n".join(con.iterdump()) + "\n"
+        con.close()
+    finally:
+        os.environ["TZ"] = "UTC"
+        time.tzset()
+    return dump, expected
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -1126,6 +1370,12 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_rf_scenario(db, n, rng), sort_keys=True, ensure_ascii=False))
     (OUT / "store_rf.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 9)
+    with tempfile.TemporaryDirectory() as tmp:
+        dump, expected = await run_import_export(db, pool, rng, tmp)
+    (OUT / "import_v21.sql").write_text(dump)
+    (OUT / "import_v21.json").write_text(json.dumps(expected, sort_keys=True, ensure_ascii=False, indent=1) + "\n")
 
 
 asyncio.run(main())

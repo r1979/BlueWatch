@@ -1,0 +1,8223 @@
+{
+ "devices": {
+  "04:54:3B:DE:37:CF": {
+   "appearance": 192,
+   "auto_confidence": "high",
+   "auto_type": "attack",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792881140500,
+   "friendly_name": "polar",
+   "group_id": null,
+   "identity": "Pat",
+   "identity_link_method": null,
+   "identity_mac_count": 8,
+   "ignored": false,
+   "last_seen_ms": 1793224100500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "-16.8 °C · 22 %",
+      "kind": "sensor",
+      "model": "Govee H5074",
+      "rows": [
+       [
+        "Temperature",
+        "-16.8 °C"
+       ],
+       [
+        "Humidity",
+        "22 %"
+       ],
+       [
+        "Battery",
+        "18 %"
+       ]
+      ],
+      "title": "Govee thermometer"
+     }
+    ],
+    "apple_activity": {
+     "action_code": 11,
+     "activity": "recent interaction",
+     "airdrop_receiving": true,
+     "airpods_connected": false,
+     "auto_unlock_enabled": true,
+     "primary_icloud_device": false,
+     "screen_on": null,
+     "watch_locked": false,
+     "wifi_on": false
+    },
+    "drone": {
+     "message_type": 0
+    },
+    "dult": {
+     "near_owner": true,
+     "network_id": 33
+    },
+    "fastpair_battery": null,
+    "rf": null,
+    "samsung_status": {
+     "device_class": "unknown",
+     "power": "on"
+    }
+   },
+   "manual_confidence": "high",
+   "manufacturer_data": [
+    [
+     64432,
+     "12235d7791cdae05b6a68873e31c83a1f4a2"
+    ],
+    [
+     1177,
+     "03232f28fbeda1875a8d5f14d2e1"
+    ],
+    [
+     3411,
+     "08d339c742"
+    ],
+    [
+     1,
+     "bace1717b9c7"
+    ],
+    [
+     204,
+     "5b4198"
+    ],
+    [
+     76,
+     "024dd6d5ba3cfe1f3f272fc6003e2a8a91ee493f80e230"
+    ],
+    [
+     772,
+     "1e46fa"
+    ],
+    [
+     117,
+     "4204af0170b9"
+    ],
+    [
+     1104,
+     "44"
+    ],
+    [
+     2100,
+     "8d"
+    ],
+    [
+     19371,
+     "cb"
+    ],
+    [
+     220,
+     "95bfd10916050ea8d6"
+    ],
+    [
+     1021,
+     "40"
+    ],
+    [
+     65535,
+     "03"
+    ],
+    [
+     60552,
+     "0073f9940812ec5fbe"
+    ],
+    [
+     3014,
+     "9064b318"
+    ],
+    [
+     65132,
+     "914f33e2c3"
+    ],
+    [
+     221,
+     "1b"
+    ],
+    [
+     631,
+     "d8"
+    ],
+    [
+     2533,
+     "44"
+    ],
+    [
+     47554,
+     "016b"
+    ]
+   ],
+   "name_conflict_ms": 1793208840500,
+   "name_conflict_name": "Somfy RTS",
+   "new_device_notified": false,
+   "notes": null,
+   "notify_arrive": "temp",
+   "notify_arrive_expires_ms": 1793218160500,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000FCB2-0000-1000-8000-00805F9B34FB",
+     "2135"
+    ],
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0def08d2e0e6d86c8b72e9e23a89ba6d365d7c61"
+    ],
+    [
+     "0000fe2c-0000-1000-8000-00805f9b34fb",
+     "0bab06"
+    ],
+    [
+     "0000181a-0000-1000-8000-00805f9b34fb",
+     "997a1f5d7d4368b2b432155d5f60e5"
+    ],
+    [
+     "000005a7-0000-1000-8000-00805f9b34fb",
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ]
+   ],
+   "service_uuids": [
+    "fe96",
+    "abcd",
+    "0000180D-0000-1000-8000-00805F9B34FB",
+    "FD6F",
+    "wifi-sig:flock-oui",
+    "wifi-sig:hidden-cam-ssid",
+    "wifi-sig:car-ssid",
+    "fc25",
+    "fcb4",
+    "wifi-sig:router-ssid",
+    "wifi-sig:pwnagotchi",
+    "wifi-sig:fleet-router-oui",
+    "0000013b-0000-1000-8000-00805f9b34fb",
+    "000000d9-0000-1000-8000-00805f9b34fb",
+    "fe30",
+    "00000434-0000-1000-8000-00805f9b34fb",
+    "0000060c-0000-1000-8000-00805f9b34fb",
+    "wifi-sig:smart-setup-ssid",
+    "00000826-0000-1000-8000-00805f9b34fb",
+    "fce4",
+    "fe54",
+    "183a"
+   ],
+   "total_sightings": 34,
+   "vendor": "Ruuvi Innovations Ltd.",
+   "watched": true
+  },
+  "04:B4:5B:A0:3A:25": {
+   "appearance": 64,
+   "auto_confidence": "high",
+   "auto_type": "attack",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792879580500,
+   "friendly_name": "chuango",
+   "group_id": null,
+   "identity": "Car",
+   "identity_link_method": null,
+   "identity_mac_count": 2,
+   "ignored": false,
+   "last_seen_ms": 1793210980500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "12299 ppm",
+      "kind": "sensor",
+      "model": "Qingping",
+      "rows": [
+       [
+        "CO2",
+        "12299 ppm"
+       ]
+      ],
+      "title": "Qingping sensor"
+     }
+    ],
+    "apple_activity": null,
+    "drone": {
+     "message_type": 4
+    },
+    "dult": null,
+    "fastpair_battery": {
+     "left": {
+      "charging": true,
+      "pct": null
+     },
+     "right": {
+      "charging": true,
+      "pct": 76
+     }
+    },
+    "rf": {
+     "model": "Acurite-Tower",
+     "temperature_C": -2.7
+    },
+    "samsung_status": null
+   },
+   "manual_confidence": null,
+   "manufacturer_data": [
+    [
+     64962,
+     "a014"
+    ],
+    [
+     60552,
+     "0021e1f078b7"
+    ],
+    [
+     409,
+     "65d3ad14"
+    ],
+    [
+     12545,
+     "28e1a63aabccbde79c1cc27d7296d6478e66b061965ca2a74e5f45de0a91c1"
+    ],
+    [
+     117,
+     "4205da0021e8"
+    ],
+    [
+     62146,
+     "0277"
+    ],
+    [
+     1794,
+     "d97f34f62e56e93312202088a705a8"
+    ],
+    [
+     1494,
+     "3ab2e9d454d72b"
+    ],
+    [
+     1177,
+     "0589361fd12f41939ac8832dbb82ea173f3fa13a70e02bf1"
+    ],
+    [
+     2086,
+     "821a06d45a384f6f21e221da2ad9a40f"
+    ],
+    [
+     1,
+     "a6"
+    ],
+    [
+     754,
+     "90e14b"
+    ],
+    [
+     34817,
+     "756ee5546d47d4700a"
+    ],
+    [
+     2923,
+     "30b520b7e5e2462e8ee3bd0ae2678d4d0660e5f302"
+    ]
+   ],
+   "name_conflict_ms": 1793210980500,
+   "name_conflict_name": "tcl",
+   "new_device_notified": false,
+   "notes": null,
+   "notify_arrive": null,
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0d6345"
+    ],
+    [
+     "0000fe2c-0000-1000-8000-00805f9b34fb",
+     "f95715"
+    ],
+    [
+     "0000fdcd-0000-1000-8000-00805f9b34fb",
+     "e95a042efb00f47113020b30"
+    ],
+    [
+     "000003b1-0000-1000-8000-00805f9b34fb",
+     "00"
+    ]
+   ],
+   "service_uuids": [
+    "fe54",
+    "wifi-sig:fleet-router-oui",
+    "wifi-sig:pwnagotchi",
+    "fc39",
+    "wifi-sig:smart-setup-ssid",
+    "00001809-0000-1000-8000-00805F9B34FB",
+    "wifi-sig:drone-ssid",
+    "D0611E78-0000-1000-8000-00805F9B34FB",
+    "fe3e",
+    "00000499-0000-1000-8000-00805f9b34fb",
+    "0000FD84-0000-1000-8000-00805F9B34FB"
+   ],
+   "total_sightings": 25,
+   "vendor": "SALTO SYSTEMS S.L.",
+   "watched": false
+  },
+  "0C:A1:45:D2:00:4A": {
+   "appearance": 64,
+   "auto_confidence": "medium",
+   "auto_type": "vehicle",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792879940500,
+   "friendly_name": "iphone",
+   "group_id": 2,
+   "identity": "Pat",
+   "identity_link_method": null,
+   "identity_mac_count": 8,
+   "ignored": false,
+   "last_seen_ms": 1793188360500,
+   "live": {
+    "adv": [
+     {
+      "kind": "bthome",
+      "rows": [
+       [
+        "Version",
+        "2"
+       ],
+       [
+        "Moving",
+        "198"
+       ]
+      ],
+      "title": "BTHome sensor"
+     }
+    ],
+    "apple_activity": {
+     "action_code": 12,
+     "activity": "unknown (0x0c)",
+     "airdrop_receiving": false,
+     "airpods_connected": false,
+     "auto_unlock_enabled": true,
+     "primary_icloud_device": true,
+     "screen_on": null,
+     "watch_locked": true,
+     "wifi_on": true
+    },
+    "drone": {
+     "message_type": 1
+    },
+    "dult": null,
+    "fastpair_battery": null,
+    "rf": null,
+    "samsung_status": null
+   },
+   "manual_confidence": "high",
+   "manufacturer_data": [
+    [
+     1,
+     "16"
+    ],
+    [
+     3244,
+     "8b42fa"
+    ],
+    [
+     76,
+     "070400062070090057038a33100005"
+    ],
+    [
+     65535,
+     "03"
+    ],
+    [
+     220,
+     "b49a950235032153be"
+    ],
+    [
+     3840,
+     "3fcd"
+    ],
+    [
+     1536,
+     "00"
+    ],
+    [
+     1172,
+     "f63955"
+    ]
+   ],
+   "name_conflict_ms": 1793177700500,
+   "name_conflict_name": "speaker-oui",
+   "new_device_notified": false,
+   "notes": "garage\nleft",
+   "notify_arrive": null,
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000180D-0000-1000-8000-00805F9B34FB",
+     "d7a0"
+    ],
+    [
+     "180f",
+     "1dad"
+    ],
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0da516e99911da9554de"
+    ],
+    [
+     "0000fcd2-0000-1000-8000-00805f9b34fb",
+     "4022c642deb7"
+    ],
+    [
+     "0000ec88-0000-1000-8000-00805f9b34fb",
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    [
+     "0000181a-0000-1000-8000-00805f9b34fb",
+     "5797921aac9800dbdfcc8d0f7b"
+    ]
+   ],
+   "service_uuids": [
+    "fea5",
+    "fe96",
+    "fe4a",
+    "fd56",
+    "0000308A-0000-1000-8000-00805F9B34FB",
+    "wifi-sig:dashcam-oui",
+    "wifi-sig:hidden-cam-ssid",
+    "wifi-sig:car-ssid",
+    "FD6F",
+    "fe2c",
+    "0000180d-0000-1000-8000-00805f9b34fb",
+    "6E400001-B5A3-F393-E0A9-E50E24DCCA9E",
+    "0000184E-0000-1000-8000-00805F9B34FB"
+   ],
+   "total_sightings": 19,
+   "vendor": "Nokia Mobile Phones",
+   "watched": true
+  },
+  "11:22:33:44:55:66": {
+   "first_seen_ms": null,
+   "last_seen_ms": 1792888200000,
+   "unreadable": true
+  },
+  "18:6F:8F:B3:6F:97": {
+   "appearance": 192,
+   "auto_confidence": "high",
+   "auto_type": "network",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792894680500,
+   "friendly_name": "camera",
+   "group_id": null,
+   "identity": "Pat",
+   "identity_link_method": null,
+   "identity_mac_count": 8,
+   "ignored": false,
+   "last_seen_ms": 1793217740500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "6.1 °C · 27 %",
+      "kind": "sensor",
+      "model": "RuuviTag",
+      "rows": [
+       [
+        "Temperature",
+        "6.1 °C"
+       ],
+       [
+        "Humidity",
+        "27 %"
+       ],
+       [
+        "Pressure",
+        "651.3 hPa"
+       ],
+       [
+        "Battery voltage",
+        "3.39 V"
+       ],
+       [
+        "Movements",
+        "20"
+       ]
+      ],
+      "title": "Ruuvi tag"
+     }
+    ],
+    "apple_activity": null,
+    "drone": {
+     "auth_page": 3,
+     "auth_type": "specific method",
+     "message_type": 2
+    },
+    "dult": {
+     "near_owner": true,
+     "network_id": 42
+    },
+    "fastpair_battery": null,
+    "rf": null,
+    "samsung_status": {
+     "device_class": "unknown",
+     "power": "on"
+    }
+   },
+   "manual_confidence": null,
+   "manufacturer_data": [
+    [
+     1177,
+     "0504bc2aea3b1e000000000000dfee140000ad88af0188aa"
+    ],
+    [
+     76,
+     "10012e"
+    ],
+    [
+     3840,
+     "42ab"
+    ],
+    [
+     909,
+     "ec0b1e9482d048314883"
+    ],
+    [
+     61632,
+     "22"
+    ],
+    [
+     65535,
+     "57"
+    ],
+    [
+     2409,
+     "2eae982e72280dfa94c91c"
+    ],
+    [
+     117,
+     "f4e0"
+    ],
+    [
+     3990,
+     "5b"
+    ],
+    [
+     3226,
+     "75"
+    ],
+    [
+     3616,
+     "3d84acea010aff4f86a57567db99b1be2a"
+    ],
+    [
+     1,
+     "6b9f20767f5d"
+    ],
+    [
+     196,
+     "00"
+    ],
+    [
+     2739,
+     "cc192e5902242f"
+    ],
+    [
+     220,
+     "7ea73707c4012dcd21"
+    ],
+    [
+     1210,
+     "6e"
+    ],
+    [
+     2218,
+     "060065396134"
+    ]
+   ],
+   "name_conflict_ms": 1793215280500,
+   "name_conflict_name": "taser international",
+   "new_device_notified": false,
+   "notes": "garage\nleft",
+   "notify_arrive": null,
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000FCB2-0000-1000-8000-00805F9B34FB",
+     "2ae7f0"
+    ],
+    [
+     "0000fcb2-0000-1000-8000-00805f9b34fb",
+     "86c2c902"
+    ],
+    [
+     "0000feaa-0000-1000-8000-00805f9b34fb",
+     "074569"
+    ],
+    [
+     "0000fe2c-0000-1000-8000-00805f9b34fb",
+     "50d858"
+    ],
+    [
+     "0000fe95-0000-1000-8000-00805f9b34fb",
+     "4000df57ff0810489c"
+    ],
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0d0b27532af2d55fbe6a797756f4d22c040af7"
+    ],
+    [
+     "00000969-0000-1000-8000-00805f9b34fb",
+     "5386a7"
+    ],
+    [
+     "0000fcd2-0000-1000-8000-00805f9b34fb",
+     "404404e1de91"
+    ]
+   ],
+   "service_uuids": [
+    "00000124-0000-1000-8000-00805f9b34fb",
+    "fedd",
+    "wifi-sig:car-ssid",
+    "wifi-sig:hidden-cam-ssid",
+    "fdc7",
+    "FD6F",
+    "6E400001-B5A3-F393-E0A9-E50E24DCCA9E",
+    "0000fd6f00001000800000805f9b34fb",
+    "wifi-sig:elrs-ssid",
+    "5B833E20-6BC7-4802-8E9A-723CECA4BD8F",
+    "wifi-sig:fleet-router-oui",
+    "wifi-sig:pwnagotchi",
+    "_spotify-connect._tcp",
+    "lorawan-operator",
+    "0000FEAB-0000-1000-8000-00805F9B34FB",
+    "fcb0",
+    "wifi-sig:porkchop",
+    "feb0",
+    "fd4d",
+    "6E40FEC1-0000-1000-8000-00805F9B34FB",
+    "fe54"
+   ],
+   "total_sightings": 29,
+   "vendor": "Ruuvi Innovations Ltd.",
+   "watched": true
+  },
+  "20:DA:45:0A:81:8B": {
+   "appearance": 192,
+   "auto_confidence": "high",
+   "auto_type": "attack",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792886540500,
+   "friendly_name": "immedia semiconductor",
+   "group_id": 2,
+   "identity": null,
+   "identity_link_method": null,
+   "identity_mac_count": null,
+   "ignored": false,
+   "last_seen_ms": 1793229720500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "18.3 °C · 31 %",
+      "kind": "sensor",
+      "model": "Govee H5074",
+      "rows": [
+       [
+        "Temperature",
+        "18.3 °C"
+       ],
+       [
+        "Humidity",
+        "31 %"
+       ],
+       [
+        "Battery",
+        "67 %"
+       ]
+      ],
+      "title": "Govee thermometer"
+     }
+    ],
+    "apple_activity": null,
+    "drone": {
+     "message_type": 0
+    },
+    "dult": null,
+    "fastpair_battery": null,
+    "rf": {
+     "model": "Acurite-Tower",
+     "temperature_C": 24.1
+    },
+    "samsung_status": null
+   },
+   "manual_confidence": "high",
+   "manufacturer_data": [
+    [
+     60552,
+     "00c7a3249c14"
+    ],
+    [
+     331,
+     "ca2394ddcaeccfe572c6efb243380852d4f1ba96135839"
+    ],
+    [
+     2504,
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    [
+     302,
+     "60f0e94f35f6840ddc480698c7"
+    ],
+    [
+     76,
+     "16"
+    ],
+    [
+     1643,
+     "23"
+    ],
+    [
+     1275,
+     "72"
+    ],
+    [
+     3038,
+     "b6"
+    ],
+    [
+     117,
+     "42052380076e"
+    ]
+   ],
+   "name_conflict_ms": 1793229720500,
+   "name_conflict_name": "vantiva",
+   "new_device_notified": false,
+   "notes": null,
+   "notify_arrive": "off",
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0d9a0f48ae302d5e078ec6320531e15638bd6b02913b"
+    ],
+    [
+     "0000feaa-0000-1000-8000-00805f9b34fb",
+     "40161fae2c6635bf754055fea84ce45f2defff2355bc0ffff526b5c87b794d031589"
+    ],
+    [
+     "0000fc58-0000-1000-8000-00805f9b34fb",
+     "82f7"
+    ],
+    [
+     "0000fe95-0000-1000-8000-00805f9b34fb",
+     "4000d51d3f0410024af6"
+    ],
+    [
+     "0000fcd2-0000-1000-8000-00805f9b34fb",
+     "4000d7b2b8f2"
+    ],
+    [
+     "00000124-0000-1000-8000-00805f9b34fb",
+     "00"
+    ]
+   ],
+   "service_uuids": [
+    "00001108-0000-1000-8000-00805F9B34FB",
+    "wifi-sig:dji-droneid",
+    "wifi-sig:hidden-cam-ssid",
+    "wifi-sig:car-ssid",
+    "183a",
+    "2A668FA4-2902-4468-8568-000010008000",
+    "fc81",
+    "0000180d-0000-1000-8000-00805f9b34fb",
+    "wifi-sig:pwnagotchi"
+   ],
+   "total_sightings": 26,
+   "vendor": "Master Lock",
+   "watched": true
+  },
+  "24:BE:72:DB:22:2B": {
+   "appearance": 64,
+   "auto_confidence": "high",
+   "auto_type": "attack",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792914120500,
+   "friendly_name": "gyroplane",
+   "group_id": 1,
+   "identity": "Pat",
+   "identity_link_method": null,
+   "identity_mac_count": 8,
+   "ignored": false,
+   "last_seen_ms": 1793227240500,
+   "live": {
+    "adv": null,
+    "apple_activity": null,
+    "drone": {
+     "message_type": 0
+    },
+    "dult": null,
+    "fastpair_battery": null,
+    "rf": {
+     "model": "Acurite-Tower",
+     "temperature_C": 12.4
+    },
+    "samsung_status": null
+   },
+   "manual_confidence": null,
+   "manufacturer_data": [
+    [
+     117,
+     "0a13"
+    ],
+    [
+     3616,
+     "93bc26c988eaa3a1b221250da7c94e1a0f257e1fd9f62c4ba544976ccc92"
+    ],
+    [
+     331,
+     "bf"
+    ],
+    [
+     1076,
+     "338b3496"
+    ],
+    [
+     2053,
+     "df"
+    ],
+    [
+     65535,
+     "53"
+    ],
+    [
+     2504,
+     "71e4f568"
+    ],
+    [
+     76,
+     "070701ffff2d8b5ac51602cd5f"
+    ],
+    [
+     10178,
+     "85fe"
+    ],
+    [
+     6,
+     "73d3"
+    ],
+    [
+     1794,
+     "69e47ec0d03a0656dfadc39548baa64c5c7f9b7bfa"
+    ],
+    [
+     34817,
+     "0ea643da031bab7cfa"
+    ],
+    [
+     2409,
+     "eae1aea090966d3cad39b0"
+    ]
+   ],
+   "name_conflict_ms": 1793138960500,
+   "name_conflict_name": "Atrius cart tag",
+   "new_device_notified": false,
+   "notes": "garage\nleft",
+   "notify_arrive": null,
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "00000006-0000-1000-8000-00805f9b34fb",
+     "e21e20dadefe6a76f52b576efbecd8b520f74edf2721122ff0fc"
+    ],
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0d5a0c"
+    ],
+    [
+     "0000fe95-0000-1000-8000-00805f9b34fb",
+     "40001fa2c609103858f0"
+    ],
+    [
+     "0000fd5000001000800000805f9b34fb",
+     "db4a0d"
+    ],
+    [
+     "00000e20-0000-1000-8000-00805f9b34fb",
+     "3d84acea010aff4f86a57567db99b1be2a"
+    ],
+    [
+     "0000feaa-0000-1000-8000-00805f9b34fb",
+     "402610daa78fecef88beb6e7c2afae5541b1a551"
+    ],
+    [
+     "0000fe2c-0000-1000-8000-00805f9b34fb",
+     "95e790"
+    ]
+   ],
+   "service_uuids": [
+    "00000b99-0000-1000-8000-00805f9b34fb",
+    "fce1",
+    "wifi-sig:drone-oui",
+    "wifi-sig:pwnagotchi",
+    "0000FE33-0000-1000-8000-00805F9B34FB",
+    "0000070a-0000-1000-8000-00805f9b34fb",
+    "wifi-sig:fleetcam-oui",
+    "wifi-sig:hidden-cam-ssid",
+    "wifi-sig:car-ssid"
+   ],
+   "total_sightings": 28,
+   "vendor": "Samsung Electronics Co. Ltd.",
+   "watched": false
+  },
+  "34:70:C8:73:F4:3C": {
+   "appearance": 64,
+   "auto_confidence": "high",
+   "auto_type": "attack",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792910380500,
+   "friendly_name": "wh65",
+   "group_id": 1,
+   "identity": "Car",
+   "identity_link_method": null,
+   "identity_mac_count": 2,
+   "ignored": false,
+   "last_seen_ms": 1793230380500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "soil 0 %",
+      "kind": "sensor",
+      "rows": [
+       [
+        "Soil moisture",
+        "0 %"
+       ],
+       [
+        "Product id",
+        "0x6EE9"
+       ]
+      ],
+      "title": "Xiaomi sensor"
+     }
+    ],
+    "apple_activity": null,
+    "drone": {
+     "message_type": 5
+    },
+    "dult": null,
+    "fastpair_battery": null,
+    "rf": {
+     "model": "Acurite-Tower",
+     "temperature_C": -0.6
+    },
+    "samsung_status": null
+   },
+   "manual_confidence": "high",
+   "manufacturer_data": [
+    [
+     3172,
+     "4afb41bf81014c81fe01a941b2a64e7ade"
+    ],
+    [
+     47586,
+     "78"
+    ],
+    [
+     1704,
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    [
+     76,
+     "05000703010f200005"
+    ],
+    [
+     117,
+     "4205db0182b6"
+    ],
+    [
+     4345,
+     "08e648fdf4"
+    ],
+    [
+     1,
+     "b8"
+    ],
+    [
+     911,
+     "a6153e"
+    ],
+    [
+     6,
+     "f022"
+    ],
+    [
+     196,
+     "1da35017e2401909d8003ea7"
+    ],
+    [
+     220,
+     "aa56b04e095660dd85"
+    ],
+    [
+     60552,
+     "0098da963eabb13a7f"
+    ],
+    [
+     65535,
+     "b55a"
+    ],
+    [
+     47554,
+     "0141"
+    ],
+    [
+     845,
+     "d35f3e9e"
+    ]
+   ],
+   "name_conflict_ms": 1793206420500,
+   "name_conflict_name": "Seiko Epson Corporation",
+   "new_device_notified": false,
+   "notes": "garage\nleft",
+   "notify_arrive": "temp",
+   "notify_arrive_expires_ms": 1792959400500,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0ddf56f7"
+    ],
+    [
+     "00000087-0000-1000-8000-00805f9b34fb",
+     ""
+    ],
+    [
+     "0000fcd2-0000-1000-8000-00805f9b34fb",
+     "4028d5c05acf"
+    ],
+    [
+     "0000fdc5-0000-1000-8000-00805f9b34fb",
+     "ee28"
+    ],
+    [
+     "0000fe95-0000-1000-8000-00805f9b34fb",
+     "4000e96e6108100100"
+    ]
+   ],
+   "service_uuids": [
+    "0000FEF3-0000-1000-8000-00805F9B34FB",
+    "0000060c-0000-1000-8000-00805f9b34fb",
+    "0000fe6c-0000-1000-8000-00805f9b34fb",
+    "wifi-sig:fleetcam-oui",
+    "wifi-sig:pwnagotchi",
+    "00000087-0000-1000-8000-00805f9b34fb",
+    "89D3502B-0000-1000-8000-00805F9B34FB",
+    "fd5e"
+   ],
+   "total_sightings": 24,
+   "vendor": "dormakaba Holding AG",
+   "watched": true
+  },
+  "5E:87:E1:66:FD:88": {
+   "appearance": 192,
+   "auto_confidence": "medium",
+   "auto_type": "camera",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792879520500,
+   "friendly_name": "hikvision",
+   "group_id": null,
+   "identity": "IRK: key0",
+   "identity_link_method": "irk",
+   "identity_mac_count": 1,
+   "ignored": false,
+   "last_seen_ms": 1793230800500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "-60.0 °C · 50 %",
+      "kind": "sensor",
+      "model": "Govee H5074",
+      "rows": [
+       [
+        "Temperature",
+        "-60.0 °C"
+       ],
+       [
+        "Humidity",
+        "50 %"
+       ],
+       [
+        "Battery",
+        "50 %"
+       ]
+      ],
+      "title": "Govee thermometer"
+     }
+    ],
+    "apple_activity": {
+     "action_code": 4,
+     "activity": "unknown (0x04)",
+     "airdrop_receiving": false,
+     "airpods_connected": false,
+     "auto_unlock_enabled": true,
+     "primary_icloud_device": true,
+     "screen_on": null,
+     "watch_locked": true,
+     "wifi_on": false
+    },
+    "drone": {
+     "message_type": 6
+    },
+    "dult": null,
+    "fastpair_battery": {
+     "left": {
+      "charging": true,
+      "pct": null
+     },
+     "right": {
+      "charging": true,
+      "pct": 117
+     }
+    },
+    "rf": {
+     "model": "Acurite-Tower",
+     "temperature_C": 0.9
+    },
+    "samsung_status": null
+   },
+   "manual_confidence": null,
+   "manufacturer_data": [
+    [
+     60552,
+     "0090e8ba1332a7bbf7"
+    ],
+    [
+     41666,
+     "54e8"
+    ],
+    [
+     76,
+     "10013a"
+    ],
+    [
+     117,
+     "4205bb40cc18"
+    ],
+    [
+     3785,
+     "c5"
+    ],
+    [
+     65535,
+     "b6"
+    ],
+    [
+     8732,
+     "861afa6d6bccf1"
+    ],
+    [
+     6169,
+     ""
+    ],
+    [
+     1,
+     "e19a137de64e"
+    ],
+    [
+     10220,
+     "03"
+    ],
+    [
+     5436,
+     "0eb676759bb58b"
+    ],
+    [
+     2218,
+     "2b641945339afdc60c11b71c1eea5e0c8192bec9f554d2e73b"
+    ]
+   ],
+   "name_conflict_ms": 1793173660500,
+   "name_conflict_name": "AP-a1b2c3d4e5f6",
+   "new_device_notified": false,
+   "notes": "garage\nleft",
+   "notify_arrive": null,
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0d936bceafd0c0dc21ac174643c3b0e0020411f9580b86d6"
+    ],
+    [
+     "0000fe2c-0000-1000-8000-00805f9b34fb",
+     "4a20424d313cb07223fff57f"
+    ],
+    [
+     "0000fe83-0000-1000-8000-00805f9b34fb",
+     "72e2"
+    ],
+    [
+     "0000181a-0000-1000-8000-00805f9b34fb",
+     "2faffaba7832b5a1148607daf9feca"
+    ],
+    [
+     "0000038d-0000-1000-8000-00805f9b34fb",
+     "f243b904d4bbe0c5a9c648d6"
+    ],
+    [
+     "0000FE2C00001000800000805F9B34FB",
+     "a16619"
+    ],
+    [
+     "0000feaa-0000-1000-8000-00805f9b34fb",
+     "96533f7cd129bce0c3"
+    ],
+    [
+     "0000fe0700001000800000805f9b34fb",
+     "f63f03"
+    ]
+   ],
+   "service_uuids": [
+    "00000ba6-0000-1000-8000-00805f9b34fb",
+    "00000753-0000-1000-8000-00805f9b34fb",
+    "fe22",
+    "1802",
+    "fe2c",
+    "0000180D-0000-1000-8000-00805F9B34FB",
+    "00000001-ba2a-46c9-ae49-01b0961f68bb",
+    "fca9",
+    "0000038d-0000-1000-8000-00805f9b34fb",
+    "0000feaa-0000-1000-8000-00805f9b34fb",
+    "wifi-sig:hidden-cam-ssid",
+    "wifi-sig:car-ssid",
+    "fe15",
+    "fd5e",
+    "wifi-sig:optic-ssid",
+    "0000FEEA-0000-1000-8000-00805F9B34FB"
+   ],
+   "total_sightings": 36,
+   "vendor": "epson",
+   "watched": false
+  },
+  "6A:50:45:1B:C4:00": {
+   "appearance": 192,
+   "auto_confidence": "high",
+   "auto_type": "attack",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792900100500,
+   "friendly_name": "acer",
+   "group_id": 1,
+   "identity": null,
+   "identity_link_method": null,
+   "identity_mac_count": null,
+   "ignored": false,
+   "last_seen_ms": 1793232720500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "-59.8 °C · 51 %",
+      "kind": "sensor",
+      "model": "RuuviTag",
+      "rows": [
+       [
+        "Temperature",
+        "-59.8 °C"
+       ],
+       [
+        "Humidity",
+        "51 %"
+       ],
+       [
+        "Pressure",
+        "1023.3 hPa"
+       ],
+       [
+        "Battery voltage",
+        "47.47 V"
+       ]
+      ],
+      "title": "Ruuvi tag"
+     }
+    ],
+    "apple_activity": null,
+    "drone": {
+     "message_type": 4,
+     "operator_latitude": 101.831913,
+     "operator_location": "pilot (live GNSS)",
+     "operator_longitude": 87.1704028
+    },
+    "dult": null,
+    "fastpair_battery": null,
+    "rf": null,
+    "samsung_status": null
+   },
+   "manual_confidence": "high",
+   "manufacturer_data": [
+    [
+     1,
+     "3036f2a34b9d"
+    ],
+    [
+     3707,
+     "878487"
+    ],
+    [
+     76,
+     "029e25cf69318855e018ddadbf4bb7e7596a4e940516ee"
+    ],
+    [
+     15342,
+     "2e"
+    ],
+    [
+     56999,
+     "6b"
+    ],
+    [
+     65535,
+     "c4"
+    ],
+    [
+     34817,
+     "ac99899005ffbc132b"
+    ],
+    [
+     1177,
+     "0366bb4ecc6a54c833e64377b969"
+    ],
+    [
+     196,
+     "fcf1a2d3c70f5ad591c9b4"
+    ],
+    [
+     421,
+     "f1"
+    ],
+    [
+     2168,
+     ""
+    ],
+    [
+     117,
+     "420400a8607f"
+    ],
+    [
+     2218,
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ]
+   ],
+   "name_conflict_ms": 1793143940500,
+   "name_conflict_name": "HC-03",
+   "new_device_notified": false,
+   "notes": "garage\nleft",
+   "notify_arrive": "off",
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0de24a451a51b23cdc25f5333641786edc5108"
+    ],
+    [
+     "0000014b-0000-1000-8000-00805f9b34fb",
+     "00"
+    ],
+    [
+     "0000fdcd-0000-1000-8000-00805f9b34fb",
+     "0982bc4aeb41f2f152cfb4ae"
+    ],
+    [
+     "0000181a-0000-1000-8000-00805f9b34fb",
+     "c74f84708863004b5370b83c81"
+    ],
+    [
+     "00000977-0000-1000-8000-00805f9b34fb",
+     "c6fb4e4604"
+    ],
+    [
+     "000005d6-0000-1000-8000-00805f9b34fb",
+     "e5f540108c77f4ddc0a16dd5fec5222e8a6cb11af371a06acccfbd07"
+    ]
+   ],
+   "service_uuids": [
+    "6E400001-B5A3-F393-E0A9-E50E24DCCA9E",
+    "0000180D-0000-1000-8000-00805F9B34FB",
+    "fe2c",
+    "0000087f-0000-1000-8000-00805f9b34fb",
+    "fe83",
+    "wifi-sig:flock-ssid",
+    "wifi-sig:pwnagotchi",
+    "00000434-0000-1000-8000-00805f9b34fb",
+    "0000FD6F-0000-1000-8000-00805F9B34FB",
+    "000005eb-0000-1000-8000-00805f9b34fb"
+   ],
+   "total_sightings": 18,
+   "vendor": "Nokia Mobile Phones",
+   "watched": false
+  },
+  "70:94:81:0D:37:44": {
+   "appearance": 64,
+   "auto_confidence": "high",
+   "auto_type": "camera",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792927780500,
+   "friendly_name": "Generic Attribute",
+   "group_id": 2,
+   "identity": "Pat",
+   "identity_link_method": null,
+   "identity_mac_count": 8,
+   "ignored": false,
+   "last_seen_ms": 1793212860500,
+   "live": {
+    "adv": [
+     {
+      "kind": "bthome",
+      "rows": [
+       [
+        "Version",
+        "2"
+       ],
+       [
+        "Garage door",
+        "162"
+       ]
+      ],
+      "title": "BTHome sensor"
+     }
+    ],
+    "apple_activity": null,
+    "drone": {
+     "message_type": 6
+    },
+    "dult": {
+     "near_owner": false,
+     "network_id": 220
+    },
+    "fastpair_battery": null,
+    "rf": {
+     "model": "Acurite-Tower",
+     "temperature_C": 9.4
+    },
+    "samsung_status": null
+   },
+   "manual_confidence": null,
+   "manufacturer_data": [
+    [
+     2504,
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    [
+     65535,
+     "50"
+    ],
+    [
+     3634,
+     "00"
+    ],
+    [
+     1947,
+     "03"
+    ],
+    [
+     76,
+     "0c0002115993a94c7d974df79abfe493bfd5d000780502a922"
+    ],
+    [
+     64,
+     "0f3af126"
+    ],
+    [
+     117,
+     "42058a40b6e3"
+    ],
+    [
+     3344,
+     "5e"
+    ],
+    [
+     34043,
+     "84"
+    ],
+    [
+     220,
+     "89693230e36a67e82e"
+    ],
+    [
+     6,
+     "8e0a"
+    ],
+    [
+     1177,
+     "038383fb7882189ab7dfba496b47"
+    ],
+    [
+     60552,
+     "00abc57f7c3d"
+    ],
+    [
+     2409,
+     "579d9523015752d1022064"
+    ],
+    [
+     845,
+     "5bfb1d55"
+    ],
+    [
+     5436,
+     "0e127f9cb551b2"
+    ]
+   ],
+   "name_conflict_ms": 1793151240500,
+   "name_conflict_name": "tello-",
+   "new_device_notified": false,
+   "notes": null,
+   "notify_arrive": "temp",
+   "notify_arrive_expires_ms": 1793054160500,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0d3a6752a6d9dc01fb9b185497eca97472e931"
+    ],
+    [
+     "0000181200001000800000805f9b34fb",
+     "bfd42a"
+    ],
+    [
+     "0000feaa-0000-1000-8000-00805f9b34fb",
+     "4130bce0da66a6a282de6d18461779482994adaf0a"
+    ],
+    [
+     "00003101-0000-1000-8000-00805f9b34fb",
+     "00"
+    ],
+    [
+     "0000FE2C00001000800000805F9B34FB",
+     "6480a7"
+    ],
+    [
+     "fe2c",
+     "6d11411c"
+    ],
+    [
+     "0000fe95-0000-1000-8000-00805f9b34fb",
+     "40000346480410be684f"
+    ],
+    [
+     "0000fcb2-0000-1000-8000-00805f9b34fb",
+     "dc526e06"
+    ],
+    [
+     "00000909-0000-1000-8000-00805f9b34fb",
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    [
+     "0000fcd2-0000-1000-8000-00805f9b34fb",
+     "401ba2e0281d"
+    ]
+   ],
+   "service_uuids": [
+    "00000520-0000-1000-8000-00805f9b34fb",
+    "fe4a",
+    "0000038f-0000-1000-8000-00805f9b34fb",
+    "0000ffff-0000-1000-8000-00805f9b34fb",
+    "6A4E3200-0000-1000-8000-00805F9B34FB",
+    "0000fd6f00001000800000805f9b34fb",
+    "0000180d-0000-1000-8000-00805f9b34fb",
+    "fda8",
+    "fdaf",
+    "fd8a",
+    "fd3d",
+    "wifi-sig:shotspotter-oui",
+    "wifi-sig:hidden-cam-ssid",
+    "wifi-sig:car-ssid",
+    "fc90",
+    "fe30"
+   ],
+   "total_sightings": 24,
+   "vendor": "XUNTONG",
+   "watched": true
+  },
+  "CD:5E:DF:7F:E2:35": {
+   "appearance": 192,
+   "auto_confidence": "high",
+   "auto_type": "attack",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": null,
+   "friendly_name": "macmini",
+   "group_id": null,
+   "identity": "Pat",
+   "identity_link_method": null,
+   "identity_mac_count": 8,
+   "ignored": false,
+   "last_seen_ms": 1793232600500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "-0.9 °C · 46 %",
+      "kind": "sensor",
+      "model": "RuuviTag",
+      "rows": [
+       [
+        "Temperature",
+        "-0.9 °C"
+       ],
+       [
+        "Humidity",
+        "46 %"
+       ],
+       [
+        "Pressure",
+        "760.5 hPa"
+       ],
+       [
+        "Battery voltage",
+        "49.11 V"
+       ]
+      ],
+      "title": "Ruuvi tag"
+     }
+    ],
+    "apple_activity": null,
+    "drone": {
+     "auth_last_page": 52,
+     "auth_length": 161,
+     "auth_page": 0,
+     "auth_time": "2024-09-13T05:44:37Z",
+     "auth_type": "network remote ID",
+     "message_type": 2
+    },
+    "dult": null,
+    "fastpair_battery": null,
+    "rf": {
+     "model": "Acurite-Tower",
+     "temperature_C": 6.4
+    },
+    "samsung_status": null
+   },
+   "manual_confidence": null,
+   "manufacturer_data": [
+    [
+     23234,
+     "01e7"
+    ],
+    [
+     295,
+     "040195d6d6f4b5b2a54046"
+    ],
+    [
+     10526,
+     "5f87baa80be6c6"
+    ],
+    [
+     3900,
+     "1a"
+    ],
+    [
+     2409,
+     "ea009234966836a7d759b0"
+    ],
+    [
+     1177,
+     "035c805a65c0d52f2aca6c43bfda"
+    ],
+    [
+     2100,
+     "e5"
+    ],
+    [
+     3066,
+     "e9"
+    ],
+    [
+     65535,
+     "c5"
+    ],
+    [
+     2240,
+     "f30f60"
+    ],
+    [
+     2218,
+     "06"
+    ],
+    [
+     3014,
+     "2fbe42655b98c95ff25e60d6e2ec092351cbd9c0f5b6b7467062"
+    ],
+    [
+     1794,
+     "6db002493e1790691e6ee4310c894918f966cd218b"
+    ],
+    [
+     1,
+     "80"
+    ],
+    [
+     1437,
+     "f8d522"
+    ],
+    [
+     2923,
+     "a848bd1bf754d5433c0c1ec4fa28c2303e07964a446891c40779"
+    ],
+    [
+     76,
+     "07000500"
+    ],
+    [
+     3840,
+     "58cd"
+    ],
+    [
+     34817,
+     "207b569ce87c3add4b"
+    ],
+    [
+     117,
+     "42048e41071b"
+    ],
+    [
+     88,
+     "00"
+    ]
+   ],
+   "name_conflict_ms": 1793152020500,
+   "name_conflict_name": "aeroplane",
+   "new_device_notified": true,
+   "notes": null,
+   "notify_arrive": null,
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000fe95-0000-1000-8000-00805f9b34fb",
+     "400086d525091048eaba"
+    ],
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0d8a2d4034a1c523b90a2206"
+    ],
+    [
+     "0000fe2c-0000-1000-8000-00805f9b34fb",
+     "abc73e"
+    ],
+    [
+     "00000bd3-0000-1000-8000-00805f9b34fb",
+     ""
+    ]
+   ],
+   "service_uuids": [
+    "wifi-sig:camera-oui",
+    "wifi-sig:pwnagotchi",
+    "2141E110-0000-1000-8000-00805F9B34FB",
+    "wifi-sig:axon-ssid",
+    "0000181C-0000-1000-8000-00805F9B34FB",
+    "6E400001-B5A3-F393-E0A9-E50E24DCCA9E",
+    "00000001-ba2a-46c9-ae49-01b0961f68bb",
+    "0000FFF6-0000-1000-8000-00805F9B34FB",
+    "wifi-sig:axon-oui",
+    "000003b1-0000-1000-8000-00805f9b34fb",
+    "wifi-sig:speaker-oui",
+    "D0611E78-0000-1000-8000-00805F9B34FB"
+   ],
+   "total_sightings": 29,
+   "vendor": "Salutica Allied Solutions",
+   "watched": false
+  },
+  "F3:DB:AA:23:5D:01": {
+   "appearance": 64,
+   "auto_confidence": "high",
+   "auto_type": "attack",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792894340500,
+   "friendly_name": "emergency",
+   "group_id": 2,
+   "identity": "Pat",
+   "identity_link_method": null,
+   "identity_mac_count": 8,
+   "ignored": false,
+   "last_seen_ms": 1793230440500,
+   "live": {
+    "adv": [
+     {
+      "kind": "sensor",
+      "model": "Oral-B",
+      "rows": [
+       [
+        "State",
+        "idle"
+       ],
+       [
+        "Brushing time",
+        "3:33"
+       ]
+      ],
+      "title": "Oral-B toothbrush"
+     }
+    ],
+    "apple_activity": {
+     "action_code": 13,
+     "activity": "driving",
+     "airdrop_receiving": false,
+     "airpods_connected": true,
+     "auto_unlock_enabled": false,
+     "primary_icloud_device": true,
+     "screen_on": null,
+     "watch_locked": true,
+     "wifi_on": false
+    },
+    "drone": {
+     "auth_page": 4,
+     "auth_type": "reserved (6)",
+     "message_type": 2
+    },
+    "dult": null,
+    "fastpair_battery": null,
+    "rf": null,
+    "samsung_status": null
+   },
+   "manual_confidence": "high",
+   "manufacturer_data": [
+    [
+     566,
+     "04"
+    ],
+    [
+     3905,
+     "d2"
+    ],
+    [
+     65535,
+     "c7"
+    ],
+    [
+     369,
+     "502b9feddf8610c32fda9a27"
+    ],
+    [
+     3014,
+     "c22076b1"
+    ],
+    [
+     76,
+     "09000005"
+    ],
+    [
+     43981,
+     "9f49"
+    ],
+    [
+     7909,
+     "ac50426855ffda"
+    ],
+    [
+     117,
+     "3a95"
+    ],
+    [
+     2409,
+     "958dad2d86714840544393"
+    ],
+    [
+     220,
+     "b49a950235032153be"
+    ],
+    [
+     12545,
+     "28e1a63aabccbde79c1cc27d7296d6478e66b061965ca2a74e5f45de0a91c1"
+    ],
+    [
+     1794,
+     "e00e12b6718ea8a2522433671b9fc080e0cf4083a8"
+    ]
+   ],
+   "name_conflict_ms": 1793230440500,
+   "name_conflict_name": "extension frame",
+   "new_device_notified": false,
+   "notes": "garage\nleft",
+   "notify_arrive": "off",
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "00000006-0000-1000-8000-00805f9b34fb",
+     "00"
+    ],
+    [
+     "0000fd4d-0000-1000-8000-00805f9b34fb",
+     "5ff0"
+    ],
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0dab2964"
+    ],
+    [
+     "0000fe2c-0000-1000-8000-00805f9b34fb",
+     "0f0993"
+    ]
+   ],
+   "service_uuids": [
+    "fedd",
+    "wifi-sig:dashcam-oui",
+    "wifi-sig:pwnagotchi",
+    "00000620-0000-1000-8000-00805f9b34fb",
+    "0000fffa-0000-1000-8000-00805f9b34fb",
+    "wifi-sig:axon-ssid",
+    "wifi-sig:hidden-cam-ssid",
+    "wifi-sig:car-ssid",
+    "fca9",
+    "fc3d",
+    "B5E22DE9-31EE-42AB-BE6A-9BE0837AA344",
+    "fd2a",
+    "wifi-sig:remote-id-fr",
+    "00000040-0000-1000-8000-00805f9b34fb"
+   ],
+   "total_sightings": 22,
+   "vendor": "Pitpatpet Ltd",
+   "watched": true
+  },
+  "FB:C0:E9:61:B7:3E": {
+   "appearance": 64,
+   "auto_confidence": "high",
+   "auto_type": "audio",
+   "device_class": null,
+   "device_type": null,
+   "first_seen_ms": 1792898300500,
+   "friendly_name": "AirPods (1st generation)",
+   "group_id": null,
+   "identity": "Pat",
+   "identity_link_method": null,
+   "identity_mac_count": 8,
+   "ignored": false,
+   "last_seen_ms": 1793230740500,
+   "live": {
+    "adv": [
+     {
+      "alert": false,
+      "chip": "45.8 °C · 28 %",
+      "kind": "sensor",
+      "model": "RuuviTag",
+      "rows": [
+       [
+        "Temperature",
+        "45.8 °C"
+       ],
+       [
+        "Humidity",
+        "28 %"
+       ],
+       [
+        "Pressure",
+        "1146.5 hPa"
+       ],
+       [
+        "Battery voltage",
+        "3.35 V"
+       ],
+       [
+        "Movements",
+        "96"
+       ]
+      ],
+      "title": "Ruuvi tag"
+     }
+    ],
+    "apple_activity": {
+     "action_code": 6,
+     "activity": "unknown (0x06)",
+     "airdrop_receiving": false,
+     "airpods_connected": false,
+     "auto_unlock_enabled": true,
+     "primary_icloud_device": false,
+     "screen_on": null,
+     "watch_locked": true,
+     "wifi_on": false
+    },
+    "drone": {
+     "message_type": 6
+    },
+    "dult": null,
+    "fastpair_battery": null,
+    "rf": {
+     "model": "Acurite-Tower",
+     "temperature_C": 14.3
+    },
+    "samsung_status": null
+   },
+   "manual_confidence": null,
+   "manufacturer_data": [
+    [
+     76,
+     "61dc37"
+    ],
+    [
+     3840,
+     "e5e9"
+    ],
+    [
+     3172,
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    [
+     12546,
+     "143c9c4a502b66c006436f394627565f46ef9891a29a3febc04b3bde48"
+    ],
+    [
+     427,
+     "449cc0696d6d24eedf5b9a3f7a26"
+    ],
+    [
+     1177,
+     "0523cd2c3ffc8ea635aba1afc6db0660982c2b85176eede3"
+    ],
+    [
+     3625,
+     "36afcb4ed5"
+    ],
+    [
+     911,
+     "0bae3ae7e734a2c23e0a"
+    ],
+    [
+     60552,
+     "001d4404ca5e"
+    ],
+    [
+     1422,
+     "f9521a"
+    ],
+    [
+     527,
+     "4c714d"
+    ],
+    [
+     3460,
+     "07"
+    ],
+    [
+     23230,
+     "3d"
+    ],
+    [
+     65535,
+     "68"
+    ],
+    [
+     107,
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    [
+     34817,
+     "625a454d56d05f178d"
+    ],
+    [
+     220,
+     "64c18107b20931e92b"
+    ],
+    [
+     12416,
+     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ]
+   ],
+   "name_conflict_ms": 1793187660500,
+   "name_conflict_name": "Mesh Radio",
+   "new_device_notified": false,
+   "notes": null,
+   "notify_arrive": null,
+   "notify_arrive_expires_ms": null,
+   "notify_depart": null,
+   "notify_depart_expires_ms": null,
+   "radio": "both",
+   "service_data": [
+    [
+     "0000181a00001000800000805f9b34fb",
+     "36cb03"
+    ],
+    [
+     "0000fe95-0000-1000-8000-00805f9b34fb",
+     "4000c679a7041002225a"
+    ],
+    [
+     "0000180d-0000-1000-8000-00805f9b34fb",
+     "0c58"
+    ],
+    [
+     "fe2c",
+     "6ab7"
+    ],
+    [
+     "0000fffa-0000-1000-8000-00805f9b34fb",
+     "0d396cc7cd3dc6abb41e"
+    ],
+    [
+     "0000FE2C-0000-1000-8000-00805F9B34FB",
+     "85bca0"
+    ],
+    [
+     "0000fe2c-0000-1000-8000-00805f9b34fb",
+     "dac5"
+    ],
+    [
+     "0000feaa-0000-1000-8000-00805f9b34fb",
+     "88ea114edab56e09629d3af38e966400ec1df37eec4797"
+    ]
+   ],
+   "service_uuids": [
+    "fea5",
+    "fc8f",
+    "FD6F",
+    "0000fd6f00001000800000805f9b34fb",
+    "00000196-0000-1000-8000-00805f9b34fb",
+    "0000180D-0000-1000-8000-00805F9B34FB",
+    "abcd",
+    "0000180d-0000-1000-8000-00805f9b34fb",
+    "180f",
+    "0000A201-0000-1000-8000-00805F9B34FB",
+    "fe22",
+    "1846"
+   ],
+   "total_sightings": 25,
+   "vendor": "Apple, Inc.",
+   "watched": false
+  }
+ },
+ "mesh_21": {
+  "hashtags": [
+   "x",
+   "#y",
+   "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+  ],
+  "keep_days": 90,
+  "meshcore": "",
+  "meshtastic": " /dev/ttyUSB0 ",
+  "sniffers": [
+   "a",
+   " b "
+  ]
+ },
+ "raw_settings": {
+  "auth_enabled": "1",
+  "auth_username": "admin",
+  "classifier_version": "7",
+  "exclude_list": "AA:BB:CC\n# x\n",
+  "heartbeat_url": "https://hb.example/x",
+  "hourly_seen_backfill": "1",
+  "mesh_config": "{bad",
+  "mesh_hashtags": "x #y  zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  "mesh_keep_days": "x",
+  "mesh_meshtastic": " /dev/ttyUSB0 ",
+  "mesh_sniffers": "a\n\n b \n",
+  "min_alert_confidence": "medium",
+  "notify_new_device": "1",
+  "ntfy_enabled": "1",
+  "ntfy_server": "https://n.example",
+  "ntfy_token": "",
+  "ntfy_topic": "bw-alerts",
+  "prune_days": "+30",
+  "rf_jam_threshold_db": "15",
+  "rtl433_enabled": "1",
+  "rtl433_frequencies": "",
+  "rtl433_meters": "eu",
+  "site_token_hash": "deadbeef",
+  "sites": "[{\"name\": \"b\"}]",
+  "trusted_ssids": "home\nwork\n",
+  "type_alert_types": "camera",
+  "watch_names": "",
+  "watched_absence_minutes": " 12 ",
+  "web_port": "",
+  "wigle_api_name": "AID1",
+  "wigle_api_token": "wt"
+ },
+ "rf_21": {
+  "enabled": true,
+  "frequencies": "433.92M,868.3M",
+  "meters": "eu"
+ },
+ "rows": {
+  "counts": {
+   "custom_types": 1,
+   "devices": 15,
+   "irk_keys": 2,
+   "name_vendor_map": 1,
+   "settings": 31,
+   "sightings": 341
+  },
+  "crowd_buckets": [
+   [
+    1,
+    1792961460000,
+    8,
+    0,
+    0
+   ],
+   [
+    1,
+    1792991460000,
+    1,
+    1,
+    11
+   ],
+   [
+    1,
+    1793064960000,
+    3,
+    17,
+    12
+   ],
+   [
+    1,
+    1793070840000,
+    4,
+    10,
+    12
+   ],
+   [
+    1,
+    1793085540000,
+    6,
+    12,
+    25
+   ],
+   [
+    1,
+    1793171400000,
+    0,
+    5,
+    25
+   ],
+   [
+    1,
+    1793175180000,
+    5,
+    18,
+    21
+   ],
+   [
+    5,
+    1793031000000,
+    1,
+    2,
+    2
+   ],
+   [
+    5,
+    1793128740000,
+    4,
+    18,
+    6
+   ],
+   [
+    10,
+    1792943820000,
+    0,
+    3,
+    7
+   ],
+   [
+    10,
+    1792956840000,
+    2,
+    2,
+    17
+   ],
+   [
+    10,
+    1792983900000,
+    0,
+    17,
+    2
+   ],
+   [
+    10,
+    1792986840000,
+    8,
+    11,
+    28
+   ],
+   [
+    10,
+    1793051820000,
+    8,
+    3,
+    24
+   ],
+   [
+    10,
+    1793144220000,
+    1,
+    5,
+    7
+   ],
+   [
+    10,
+    1793166900000,
+    5,
+    9,
+    21
+   ]
+  ],
+  "device_groups": [
+   [
+    1,
+    "Cars",
+    "#ff0000",
+    "🚗",
+    null
+   ],
+   [
+    2,
+    "Mine",
+    "#3b82f6",
+    "📁",
+    1
+   ],
+   [
+    3,
+    "Deep",
+    "#3b82f6",
+    "📁",
+    null
+   ],
+   [
+    40,
+    "Loop",
+    "#3b82f6",
+    "📁",
+    null
+   ],
+   [
+    41,
+    "Lost",
+    "#3b82f6",
+    "📁",
+    null
+   ]
+  ],
+  "ear_heard": [
+   [
+    "04:54:3B:DE:37:CF",
+    1,
+    "wifi",
+    1793188260000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1,
+    "ble",
+    1792968600000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1,
+    "ble",
+    1793060080000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1,
+    "wifi",
+    1792949760000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1,
+    "ble",
+    1792963940000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1,
+    "ble",
+    1792994280000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1,
+    "wifi",
+    1793179860000,
+    -60,
+    -50,
+    6
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1,
+    "ble",
+    1793064920000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1,
+    "wifi",
+    1792954660000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1,
+    "ble",
+    1793080240000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1,
+    "wifi",
+    1793064880000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1,
+    "ble",
+    1793017740000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1,
+    "ble",
+    1793020280000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1,
+    "wifi",
+    1793163380000,
+    -60,
+    -50,
+    2
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1,
+    "wifi",
+    1793206100000,
+    -60,
+    -50,
+    4
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1,
+    "ble",
+    1793159420000,
+    -60,
+    -50,
+    2
+   ]
+  ],
+  "ears": [
+   [
+    1,
+    "garden",
+    1792879200000,
+    1793206100000,
+    "10.0.0.9",
+    "ear/1.0",
+    57
+   ]
+  ],
+  "hourly_seen": [
+   [
+    1792879200000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792879200000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1792879200000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1792879200000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792882800000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792886400000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1792886400000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792886400000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1792893600000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792893600000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1792893600000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792893600000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1792897200000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1792897200000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792897200000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792900800000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1792900800000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792900800000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792904400000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792904400000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792908000000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792908000000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1792908000000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1792911600000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792911600000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1792911600000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1792911600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792911600000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792915200000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792915200000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792918800000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1792918800000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792922400000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792922400000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1792922400000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792922400000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1792922400000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1792922400000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792926000000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792926000000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792926000000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1792926000000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1792926000000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1792926000000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792929600000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792929600000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1792929600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792929600000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1792933200000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792933200000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792933200000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792936800000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792936800000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792940400000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1792940400000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792944000000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792944000000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1792944000000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792947600000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1792947600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792947600000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792947600000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1792951200000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1792951200000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792951200000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792954800000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1792954800000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792954800000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792954800000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1792958400000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1792958400000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792958400000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792958400000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1792958400000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1792958400000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792962000000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792962000000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792962000000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1792965600000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792965600000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1792969200000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792969200000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1792972800000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1792972800000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792972800000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792976400000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1792980000000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792980000000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792980000000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1792980000000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1792980000000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792980000000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1792983600000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792983600000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792983600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792983600000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1792983600000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1792987200000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792987200000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792987200000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1792987200000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792990800000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792990800000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792990800000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1792994400000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1792994400000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1792994400000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1792994400000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1792994400000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1792994400000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1792994400000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1792998000000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1792998000000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1792998000000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1792998000000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793001600000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793001600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793001600000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793005200000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793005200000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793008800000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793008800000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793008800000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793012400000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793012400000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793016000000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793016000000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793019600000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793019600000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793023200000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793026800000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793026800000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793026800000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793026800000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793030400000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793030400000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793034000000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793037600000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793037600000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793037600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793041200000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793044800000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793048400000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793048400000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793048400000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793048400000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793052000000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793055600000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793055600000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793059200000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793059200000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793062800000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793062800000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793066400000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793066400000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793070000000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793070000000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793070000000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793073600000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793077200000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793077200000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793077200000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793080800000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793080800000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793080800000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793080800000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793084400000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793084400000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793084400000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793084400000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793088000000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793091600000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793091600000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793091600000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793091600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793091600000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793095200000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793095200000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793095200000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793098800000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793098800000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793098800000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793098800000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793102400000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793102400000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793102400000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793102400000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793102400000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793102400000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793106000000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793106000000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793109600000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793109600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793113200000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793113200000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793113200000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793116800000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793120400000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793120400000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793120400000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793120400000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793120400000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793120400000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793124000000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793124000000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793124000000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793127600000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793127600000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793127600000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793127600000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793127600000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793127600000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793131200000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793131200000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793131200000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793131200000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793134800000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793134800000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793138400000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793138400000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793138400000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793138400000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793142000000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793142000000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793142000000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793142000000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793145600000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793145600000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793145600000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793145600000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793149200000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793149200000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793149200000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793149200000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793149200000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793149200000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793152800000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793152800000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793152800000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793156400000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793156400000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793156400000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793160000000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793160000000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793160000000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793163600000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793163600000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793167200000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793170800000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793170800000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793170800000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793174400000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793174400000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793174400000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793174400000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793181600000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793181600000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793185200000,
+    "0C:A1:45:D2:00:4A"
+   ],
+   [
+    1793185200000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793185200000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793185200000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793188800000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793188800000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793188800000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793196000000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793196000000,
+    "CD:5E:DF:7F:E2:35"
+   ],
+   [
+    1793196000000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793199600000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793199600000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793203200000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793203200000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793206800000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793206800000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793210400000,
+    "04:B4:5B:A0:3A:25"
+   ],
+   [
+    1793210400000,
+    "70:94:81:0D:37:44"
+   ],
+   [
+    1793214000000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793214000000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793214000000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793217600000,
+    "18:6F:8F:B3:6F:97"
+   ],
+   [
+    1793217600000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793217600000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793221200000,
+    "04:54:3B:DE:37:CF"
+   ],
+   [
+    1793224800000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793224800000,
+    "24:BE:72:DB:22:2B"
+   ],
+   [
+    1793224800000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793228400000,
+    "20:DA:45:0A:81:8B"
+   ],
+   [
+    1793228400000,
+    "34:70:C8:73:F4:3C"
+   ],
+   [
+    1793228400000,
+    "5E:87:E1:66:FD:88"
+   ],
+   [
+    1793228400000,
+    "F3:DB:AA:23:5D:01"
+   ],
+   [
+    1793228400000,
+    "FB:C0:E9:61:B7:3E"
+   ],
+   [
+    1793232000000,
+    "6A:50:45:1B:C4:00"
+   ],
+   [
+    1793232000000,
+    "CD:5E:DF:7F:E2:35"
+   ]
+  ],
+  "identities": [
+   [
+    1,
+    "IRK: key0",
+    1792875600000
+   ],
+   [
+    2,
+    "Car",
+    1792875600000
+   ],
+   [
+    3,
+    "Pat",
+    1792875600000
+   ]
+  ],
+  "mesh_hits": [
+   [
+    "aprs",
+    "!4ba0ecab",
+    1793211660000
+   ],
+   [
+    "aprs",
+    "!cd02138c",
+    1793211660000
+   ],
+   [
+    "aprs",
+    "!f47ceaaf",
+    1792934940000
+   ],
+   [
+    "aprs",
+    "!f47ceaaf",
+    1793225820000
+   ],
+   [
+    "aprs",
+    "!f47ceaaf",
+    1793226060000
+   ],
+   [
+    "aprs",
+    "!f47ceaaf",
+    1793229600000
+   ],
+   [
+    "meshcore",
+    "!4ba0ecab",
+    1792895220000
+   ],
+   [
+    "meshcore",
+    "!4ba0ecab",
+    1793113140000
+   ],
+   [
+    "meshcore",
+    "!8aa5bdee",
+    1792895280000
+   ],
+   [
+    "meshcore",
+    "!cd02138c",
+    1792877280000
+   ],
+   [
+    "meshcore",
+    "!e0c528ff",
+    1792895220000
+   ],
+   [
+    "meshtastic",
+    "!4ba0ecab",
+    1792943640000
+   ],
+   [
+    "meshtastic",
+    "!cd02138c",
+    1792943640000
+   ],
+   [
+    "meshtastic",
+    "!cd02138c",
+    1792984860000
+   ],
+   [
+    "meshtastic",
+    "!cd02138c",
+    1793222220000
+   ],
+   [
+    "meshtastic",
+    "!e0c528ff",
+    1792943640000
+   ],
+   [
+    "meshtastic",
+    "!e0c528ff",
+    1792984800000
+   ],
+   [
+    "meshtastic",
+    "!e0c528ff",
+    1793199600000
+   ],
+   [
+    "meshtastic",
+    "!f47ceaaf",
+    1792984800000
+   ]
+  ],
+  "mesh_links": [
+   [
+    "aprs",
+    "!cd02138c",
+    "!f47ceaaf",
+    32,
+    1790724160500
+   ],
+   [
+    "meshcore",
+    "!e0c528ff",
+    "me",
+    4,
+    1793055440500
+   ],
+   [
+    "meshtastic",
+    "!4ba0ecab",
+    "me",
+    9,
+    1793006720500
+   ]
+  ],
+  "mesh_messages": [
+   [
+    16,
+    1793035800500,
+    "meshtastic",
+    "back\\slash Hola",
+    0
+   ],
+   [
+    17,
+    1793050860500,
+    "meshtastic",
+    "ping",
+    0
+   ],
+   [
+    18,
+    1793057860500,
+    "aprs",
+    "ÆØÅ back\\slash",
+    0
+   ],
+   [
+    19,
+    1793086140500,
+    "meshtastic",
+    "hello",
+    0
+   ],
+   [
+    20,
+    1793103620500,
+    "meshtastic",
+    "hello ping 50%",
+    0
+   ],
+   [
+    21,
+    1793163860500,
+    "meshcore",
+    "hello",
+    0
+   ],
+   [
+    22,
+    1793177320500,
+    "meshtastic",
+    "hello a_b",
+    0
+   ],
+   [
+    23,
+    1793205140500,
+    "meshcore",
+    "net a_b ping",
+    0
+   ],
+   [
+    24,
+    1793211060500,
+    "aprs",
+    "net",
+    0
+   ],
+   [
+    25,
+    1793229640500,
+    "aprs",
+    "a_b ping back\\slash",
+    0
+   ]
+  ],
+  "mesh_nodes": [
+   [
+    "meshtastic",
+    "!4ba0ecab",
+    1793032560500,
+    1793118960500,
+    292,
+    null
+   ],
+   [
+    "meshtastic",
+    "!8aa5bdee",
+    1793055980500,
+    1793142380500,
+    346,
+    1793163080500
+   ],
+   [
+    "meshtastic",
+    "!e0c528ff",
+    1793024820500,
+    1793111220500,
+    287,
+    1793214660500
+   ]
+  ],
+  "mesh_positions": [
+   [
+    "aprs",
+    "!4ba0ecab",
+    1792888910500,
+    14.717,
+    22.0005
+   ],
+   [
+    "aprs",
+    "!4ba0ecab",
+    1793038331500,
+    21.0656,
+    109.3094
+   ],
+   [
+    "aprs",
+    "!8aa5bdee",
+    1792888917500,
+    62.4085,
+    -14.5823
+   ],
+   [
+    "aprs",
+    "!cd02138c",
+    1793041905500,
+    32.3667,
+    -16.1951
+   ],
+   [
+    "aprs",
+    "!e0c528ff",
+    1793014742500,
+    -57.8087,
+    -6.7347
+   ],
+   [
+    "aprs",
+    "!f47ceaaf",
+    1793018371500,
+    -8.3353,
+    -133.434
+   ],
+   [
+    "meshtastic",
+    "!cd02138c",
+    1792958959500,
+    -86.5253,
+    68.1009
+   ]
+  ],
+  "mesh_signal": [
+   [
+    "aprs",
+    1792934940000,
+    1
+   ],
+   [
+    "aprs",
+    1793211660000,
+    6
+   ],
+   [
+    "aprs",
+    1793225820000,
+    2
+   ],
+   [
+    "aprs",
+    1793226060000,
+    3
+   ],
+   [
+    "aprs",
+    1793229600000,
+    5
+   ],
+   [
+    "meshcore",
+    1792877280000,
+    4
+   ],
+   [
+    "meshcore",
+    1792895220000,
+    1
+   ],
+   [
+    "meshcore",
+    1792895280000,
+    6
+   ],
+   [
+    "meshcore",
+    1793113140000,
+    4
+   ],
+   [
+    "meshtastic",
+    1792943640000,
+    7
+   ],
+   [
+    "meshtastic",
+    1792984800000,
+    6
+   ],
+   [
+    "meshtastic",
+    1792984860000,
+    8
+   ],
+   [
+    "meshtastic",
+    1793199600000,
+    8
+   ],
+   [
+    "meshtastic",
+    1793222220000,
+    8
+   ]
+  ],
+  "mesh_telemetry": [
+   [
+    "aprs",
+    "!4ba0ecab",
+    1792888910500,
+    29.8
+   ],
+   [
+    "aprs",
+    "!4ba0ecab",
+    1793038331500,
+    null
+   ],
+   [
+    "aprs",
+    "!8aa5bdee",
+    1792888917500,
+    60.3
+   ],
+   [
+    "aprs",
+    "!cd02138c",
+    1793041905500,
+    null
+   ],
+   [
+    "aprs",
+    "!e0c528ff",
+    1793014742500,
+    96.4
+   ],
+   [
+    "aprs",
+    "!f47ceaaf",
+    1793018371500,
+    null
+   ],
+   [
+    "meshtastic",
+    "!cd02138c",
+    1792958959500,
+    77.0
+   ]
+  ],
+  "rf_band": [
+   [
+    "315M",
+    1792869000000,
+    -67.0,
+    -53.7,
+    431,
+    7
+   ],
+   [
+    "315M",
+    1793011200000,
+    -71.5,
+    -49.8,
+    267,
+    35
+   ],
+   [
+    "315M",
+    1793127900000,
+    -60.9,
+    -50.5,
+    62,
+    32
+   ],
+   [
+    "433.92M",
+    1793011200000,
+    -72.6,
+    -35.4,
+    243,
+    11
+   ],
+   [
+    "433.92M",
+    1793067300000,
+    -86.3,
+    -56.2,
+    311,
+    29
+   ],
+   [
+    "433.92M + 868.3M",
+    1792692900000,
+    -101.9,
+    -72.6,
+    234,
+    39
+   ],
+   [
+    "433.92M + 868.3M",
+    1792818900000,
+    -57.8,
+    -46.6,
+    133,
+    17
+   ],
+   [
+    "433.92M + 868.3M",
+    1792952100000,
+    -62.7,
+    -23.3,
+    430,
+    16
+   ],
+   [
+    "433.92M + 868.3M",
+    1793067300000,
+    -86.8,
+    -40.3,
+    102,
+    21
+   ],
+   [
+    "433.92M + 868.3M",
+    1793103300000,
+    -72.9,
+    -81.1,
+    152,
+    14
+   ],
+   [
+    "433.92M + 868.3M",
+    1793127900000,
+    -104.5,
+    -28.4,
+    553,
+    17
+   ],
+   [
+    "868.3M",
+    1792818900000,
+    -109.7,
+    -93.2,
+    84,
+    16
+   ],
+   [
+    "868.3M",
+    1793067000000,
+    -105.3,
+    -40.1,
+    403,
+    11
+   ]
+  ],
+  "rf_band_events": [
+   [
+    "433.92M",
+    1793068080500,
+    1793068200500,
+    null,
+    -39.4
+   ],
+   [
+    "433.92M + 868.3M",
+    1792943780500,
+    1792943900500,
+    null,
+    -53.1
+   ],
+   [
+    "868.3M",
+    1792863960500,
+    null,
+    -99.3,
+    -45.4
+   ],
+   [
+    "868.3M",
+    1792940880500,
+    null,
+    null,
+    -52.8
+   ],
+   [
+    "868.3M",
+    1793068080500,
+    null,
+    -102.9,
+    -54.5
+   ]
+  ],
+  "rf_hits": [
+   [
+    "Acurite-Tower:1:42",
+    1792912260000,
+    "remote",
+    "21.5 °C"
+   ],
+   [
+    "Acurite-Tower:1:42",
+    1792982700000,
+    "weather",
+    "21.5 °C"
+   ],
+   [
+    "Acurite-Tower:1:42",
+    1793038200000,
+    "other",
+    "21.5 °C"
+   ],
+   [
+    "Acurite-Tower:1:42",
+    1793043240000,
+    "car",
+    "ch 2"
+   ],
+   [
+    "Acurite-Tower:1:42",
+    1793232660000,
+    "remote",
+    "ch 2"
+   ],
+   [
+    "Acurite-Tower:1:42",
+    1793232720000,
+    "remote",
+    ""
+   ],
+   [
+    "Nexus-TH:3:7",
+    1793108940000,
+    "other",
+    "21.5 °C"
+   ],
+   [
+    "Oregon:9",
+    1792934880000,
+    "car",
+    ""
+   ],
+   [
+    "Oregon:9",
+    1793059200000,
+    "weather",
+    null
+   ],
+   [
+    "x",
+    1792933200000,
+    "weather",
+    null
+   ]
+  ],
+  "rf_log": [
+   [
+    4855,
+    1792888255000,
+    "burst",
+    "b4849",
+    -79.0,
+    {
+     "k": 4849
+    }
+   ],
+   [
+    4856,
+    1792888256000,
+    "burst",
+    "b4850",
+    -80.0,
+    {
+     "k": 4850
+    }
+   ],
+   [
+    4857,
+    1792888257000,
+    "burst",
+    "b4851",
+    -81.0,
+    {
+     "k": 4851
+    }
+   ],
+   [
+    4858,
+    1792888258000,
+    "burst",
+    "b4852",
+    -82.0,
+    {
+     "k": 4852
+    }
+   ],
+   [
+    4859,
+    1792888259000,
+    "burst",
+    "b4853",
+    -83.0,
+    {
+     "k": 4853
+    }
+   ],
+   [
+    4860,
+    1792888200000,
+    "burst",
+    "b4854",
+    -84.0,
+    {
+     "k": 4854
+    }
+   ],
+   [
+    4861,
+    1792888201000,
+    "burst",
+    "b4855",
+    -85.0,
+    {
+     "k": 4855
+    }
+   ],
+   [
+    4862,
+    1792888202000,
+    "burst",
+    "b4856",
+    -86.0,
+    {
+     "k": 4856
+    }
+   ],
+   [
+    4863,
+    1792888203000,
+    "burst",
+    "b4857",
+    -87.0,
+    {
+     "k": 4857
+    }
+   ],
+   [
+    4864,
+    1792888204000,
+    "burst",
+    "b4858",
+    -88.0,
+    {
+     "k": 4858
+    }
+   ],
+   [
+    4865,
+    1792888205000,
+    "burst",
+    "b4859",
+    -89.0,
+    {
+     "k": 4859
+    }
+   ],
+   [
+    4866,
+    1792888206000,
+    "burst",
+    "b4860",
+    0.0,
+    {
+     "k": 4860
+    }
+   ],
+   [
+    4867,
+    1792888207000,
+    "burst",
+    "b4861",
+    -1.0,
+    {
+     "k": 4861
+    }
+   ],
+   [
+    4868,
+    1792888208000,
+    "burst",
+    "b4862",
+    -2.0,
+    {
+     "k": 4862
+    }
+   ],
+   [
+    4869,
+    1792888209000,
+    "burst",
+    "b4863",
+    -3.0,
+    {
+     "k": 4863
+    }
+   ],
+   [
+    4870,
+    1792888210000,
+    "burst",
+    "b4864",
+    -4.0,
+    {
+     "k": 4864
+    }
+   ],
+   [
+    4871,
+    1792888211000,
+    "burst",
+    "b4865",
+    -5.0,
+    {
+     "k": 4865
+    }
+   ],
+   [
+    4872,
+    1792888212000,
+    "burst",
+    "b4866",
+    -6.0,
+    {
+     "k": 4866
+    }
+   ],
+   [
+    4873,
+    1792888213000,
+    "burst",
+    "b4867",
+    -7.0,
+    {
+     "k": 4867
+    }
+   ],
+   [
+    4874,
+    1792888214000,
+    "burst",
+    "b4868",
+    -8.0,
+    {
+     "k": 4868
+    }
+   ],
+   [
+    4875,
+    1792888215000,
+    "burst",
+    "b4869",
+    -9.0,
+    {
+     "k": 4869
+    }
+   ],
+   [
+    4876,
+    1792888216000,
+    "burst",
+    "b4870",
+    -10.0,
+    {
+     "k": 4870
+    }
+   ],
+   [
+    4877,
+    1792888217000,
+    "burst",
+    "b4871",
+    -11.0,
+    {
+     "k": 4871
+    }
+   ],
+   [
+    4878,
+    1792888218000,
+    "burst",
+    "b4872",
+    -12.0,
+    {
+     "k": 4872
+    }
+   ],
+   [
+    4879,
+    1792888219000,
+    "burst",
+    "b4873",
+    -13.0,
+    {
+     "k": 4873
+    }
+   ],
+   [
+    4880,
+    1792888220000,
+    "burst",
+    "b4874",
+    -14.0,
+    {
+     "k": 4874
+    }
+   ],
+   [
+    4881,
+    1792888221000,
+    "burst",
+    "b4875",
+    -15.0,
+    {
+     "k": 4875
+    }
+   ],
+   [
+    4882,
+    1792888222000,
+    "burst",
+    "b4876",
+    -16.0,
+    {
+     "k": 4876
+    }
+   ],
+   [
+    4883,
+    1792888223000,
+    "burst",
+    "b4877",
+    -17.0,
+    {
+     "k": 4877
+    }
+   ],
+   [
+    4884,
+    1792888224000,
+    "burst",
+    "b4878",
+    -18.0,
+    {
+     "k": 4878
+    }
+   ],
+   [
+    4885,
+    1792888225000,
+    "burst",
+    "b4879",
+    -19.0,
+    {
+     "k": 4879
+    }
+   ],
+   [
+    4886,
+    1792888226000,
+    "burst",
+    "b4880",
+    -20.0,
+    {
+     "k": 4880
+    }
+   ],
+   [
+    4887,
+    1792888227000,
+    "burst",
+    "b4881",
+    -21.0,
+    {
+     "k": 4881
+    }
+   ],
+   [
+    4888,
+    1792888228000,
+    "burst",
+    "b4882",
+    -22.0,
+    {
+     "k": 4882
+    }
+   ],
+   [
+    4889,
+    1792888229000,
+    "burst",
+    "b4883",
+    -23.0,
+    {
+     "k": 4883
+    }
+   ],
+   [
+    4890,
+    1792888230000,
+    "burst",
+    "b4884",
+    -24.0,
+    {
+     "k": 4884
+    }
+   ],
+   [
+    4891,
+    1792888231000,
+    "burst",
+    "b4885",
+    -25.0,
+    {
+     "k": 4885
+    }
+   ],
+   [
+    4892,
+    1792888232000,
+    "burst",
+    "b4886",
+    -26.0,
+    {
+     "k": 4886
+    }
+   ],
+   [
+    4893,
+    1792888233000,
+    "burst",
+    "b4887",
+    -27.0,
+    {
+     "k": 4887
+    }
+   ],
+   [
+    4894,
+    1792888234000,
+    "burst",
+    "b4888",
+    -28.0,
+    {
+     "k": 4888
+    }
+   ],
+   [
+    4895,
+    1792888235000,
+    "burst",
+    "b4889",
+    -29.0,
+    {
+     "k": 4889
+    }
+   ],
+   [
+    4896,
+    1792888236000,
+    "burst",
+    "b4890",
+    -30.0,
+    {
+     "k": 4890
+    }
+   ],
+   [
+    4897,
+    1792888237000,
+    "burst",
+    "b4891",
+    -31.0,
+    {
+     "k": 4891
+    }
+   ],
+   [
+    4898,
+    1792888238000,
+    "burst",
+    "b4892",
+    -32.0,
+    {
+     "k": 4892
+    }
+   ],
+   [
+    4899,
+    1792888239000,
+    "burst",
+    "b4893",
+    -33.0,
+    {
+     "k": 4893
+    }
+   ],
+   [
+    4900,
+    1792888240000,
+    "burst",
+    "b4894",
+    -34.0,
+    {
+     "k": 4894
+    }
+   ],
+   [
+    4901,
+    1792888241000,
+    "burst",
+    "b4895",
+    -35.0,
+    {
+     "k": 4895
+    }
+   ],
+   [
+    4902,
+    1792888242000,
+    "burst",
+    "b4896",
+    -36.0,
+    {
+     "k": 4896
+    }
+   ],
+   [
+    4903,
+    1792888243000,
+    "burst",
+    "b4897",
+    -37.0,
+    {
+     "k": 4897
+    }
+   ],
+   [
+    4904,
+    1792888244000,
+    "burst",
+    "b4898",
+    -38.0,
+    {
+     "k": 4898
+    }
+   ],
+   [
+    4905,
+    1792888245000,
+    "burst",
+    "b4899",
+    -39.0,
+    {
+     "k": 4899
+    }
+   ],
+   [
+    4906,
+    1792888246000,
+    "burst",
+    "b4900",
+    -40.0,
+    {
+     "k": 4900
+    }
+   ],
+   [
+    4907,
+    1792888247000,
+    "burst",
+    "b4901",
+    -41.0,
+    {
+     "k": 4901
+    }
+   ],
+   [
+    4908,
+    1792888248000,
+    "burst",
+    "b4902",
+    -42.0,
+    {
+     "k": 4902
+    }
+   ],
+   [
+    4909,
+    1792888249000,
+    "burst",
+    "b4903",
+    -43.0,
+    {
+     "k": 4903
+    }
+   ],
+   [
+    4910,
+    1792888250000,
+    "burst",
+    "b4904",
+    -44.0,
+    {
+     "k": 4904
+    }
+   ],
+   [
+    4911,
+    1792888251000,
+    "burst",
+    "b4905",
+    -45.0,
+    {
+     "k": 4905
+    }
+   ],
+   [
+    4912,
+    1792888252000,
+    "burst",
+    "b4906",
+    -46.0,
+    {
+     "k": 4906
+    }
+   ],
+   [
+    4913,
+    1792888253000,
+    "burst",
+    "b4907",
+    -47.0,
+    {
+     "k": 4907
+    }
+   ],
+   [
+    4914,
+    1792888254000,
+    "burst",
+    "b4908",
+    -48.0,
+    {
+     "k": 4908
+    }
+   ],
+   [
+    4915,
+    1792888255000,
+    "burst",
+    "b4909",
+    -49.0,
+    {
+     "k": 4909
+    }
+   ],
+   [
+    4916,
+    1792888256000,
+    "burst",
+    "b4910",
+    -50.0,
+    {
+     "k": 4910
+    }
+   ],
+   [
+    4917,
+    1792888257000,
+    "burst",
+    "b4911",
+    -51.0,
+    {
+     "k": 4911
+    }
+   ],
+   [
+    4918,
+    1792888258000,
+    "burst",
+    "b4912",
+    -52.0,
+    {
+     "k": 4912
+    }
+   ],
+   [
+    4919,
+    1792888259000,
+    "burst",
+    "b4913",
+    -53.0,
+    {
+     "k": 4913
+    }
+   ],
+   [
+    4920,
+    1792888200000,
+    "burst",
+    "b4914",
+    -54.0,
+    {
+     "k": 4914
+    }
+   ],
+   [
+    4921,
+    1792888201000,
+    "burst",
+    "b4915",
+    -55.0,
+    {
+     "k": 4915
+    }
+   ],
+   [
+    4922,
+    1792888202000,
+    "burst",
+    "b4916",
+    -56.0,
+    {
+     "k": 4916
+    }
+   ],
+   [
+    4923,
+    1792888203000,
+    "burst",
+    "b4917",
+    -57.0,
+    {
+     "k": 4917
+    }
+   ],
+   [
+    4924,
+    1792888204000,
+    "burst",
+    "b4918",
+    -58.0,
+    {
+     "k": 4918
+    }
+   ],
+   [
+    4925,
+    1792888205000,
+    "burst",
+    "b4919",
+    -59.0,
+    {
+     "k": 4919
+    }
+   ],
+   [
+    4926,
+    1792888206000,
+    "burst",
+    "b4920",
+    -60.0,
+    {
+     "k": 4920
+    }
+   ],
+   [
+    4927,
+    1792888207000,
+    "burst",
+    "b4921",
+    -61.0,
+    {
+     "k": 4921
+    }
+   ],
+   [
+    4928,
+    1792888208000,
+    "burst",
+    "b4922",
+    -62.0,
+    {
+     "k": 4922
+    }
+   ],
+   [
+    4929,
+    1792888209000,
+    "burst",
+    "b4923",
+    -63.0,
+    {
+     "k": 4923
+    }
+   ],
+   [
+    4930,
+    1792888210000,
+    "burst",
+    "b4924",
+    -64.0,
+    {
+     "k": 4924
+    }
+   ],
+   [
+    4931,
+    1792888211000,
+    "burst",
+    "b4925",
+    -65.0,
+    {
+     "k": 4925
+    }
+   ],
+   [
+    4932,
+    1792888212000,
+    "burst",
+    "b4926",
+    -66.0,
+    {
+     "k": 4926
+    }
+   ],
+   [
+    4933,
+    1792888213000,
+    "burst",
+    "b4927",
+    -67.0,
+    {
+     "k": 4927
+    }
+   ],
+   [
+    4934,
+    1792888214000,
+    "burst",
+    "b4928",
+    -68.0,
+    {
+     "k": 4928
+    }
+   ],
+   [
+    4935,
+    1792888215000,
+    "burst",
+    "b4929",
+    -69.0,
+    {
+     "k": 4929
+    }
+   ],
+   [
+    4936,
+    1792888216000,
+    "burst",
+    "b4930",
+    -70.0,
+    {
+     "k": 4930
+    }
+   ],
+   [
+    4937,
+    1792888217000,
+    "burst",
+    "b4931",
+    -71.0,
+    {
+     "k": 4931
+    }
+   ],
+   [
+    4938,
+    1792888218000,
+    "burst",
+    "b4932",
+    -72.0,
+    {
+     "k": 4932
+    }
+   ],
+   [
+    4939,
+    1792888219000,
+    "burst",
+    "b4933",
+    -73.0,
+    {
+     "k": 4933
+    }
+   ],
+   [
+    4940,
+    1792888220000,
+    "burst",
+    "b4934",
+    -74.0,
+    {
+     "k": 4934
+    }
+   ],
+   [
+    4941,
+    1792888221000,
+    "burst",
+    "b4935",
+    -75.0,
+    {
+     "k": 4935
+    }
+   ],
+   [
+    4942,
+    1792888222000,
+    "burst",
+    "b4936",
+    -76.0,
+    {
+     "k": 4936
+    }
+   ],
+   [
+    4943,
+    1792888223000,
+    "burst",
+    "b4937",
+    -77.0,
+    {
+     "k": 4937
+    }
+   ],
+   [
+    4944,
+    1792888224000,
+    "burst",
+    "b4938",
+    -78.0,
+    {
+     "k": 4938
+    }
+   ],
+   [
+    4945,
+    1792888225000,
+    "burst",
+    "b4939",
+    -79.0,
+    {
+     "k": 4939
+    }
+   ],
+   [
+    4946,
+    1792888226000,
+    "burst",
+    "b4940",
+    -80.0,
+    {
+     "k": 4940
+    }
+   ],
+   [
+    4947,
+    1792888227000,
+    "burst",
+    "b4941",
+    -81.0,
+    {
+     "k": 4941
+    }
+   ],
+   [
+    4948,
+    1792888228000,
+    "burst",
+    "b4942",
+    -82.0,
+    {
+     "k": 4942
+    }
+   ],
+   [
+    4949,
+    1792888229000,
+    "burst",
+    "b4943",
+    -83.0,
+    {
+     "k": 4943
+    }
+   ],
+   [
+    4950,
+    1792888230000,
+    "burst",
+    "b4944",
+    -84.0,
+    {
+     "k": 4944
+    }
+   ],
+   [
+    4951,
+    1792888231000,
+    "burst",
+    "b4945",
+    -85.0,
+    {
+     "k": 4945
+    }
+   ],
+   [
+    4952,
+    1792888232000,
+    "burst",
+    "b4946",
+    -86.0,
+    {
+     "k": 4946
+    }
+   ],
+   [
+    4953,
+    1792888233000,
+    "burst",
+    "b4947",
+    -87.0,
+    {
+     "k": 4947
+    }
+   ],
+   [
+    4954,
+    1792888234000,
+    "burst",
+    "b4948",
+    -88.0,
+    {
+     "k": 4948
+    }
+   ],
+   [
+    4955,
+    1792888235000,
+    "burst",
+    "b4949",
+    -89.0,
+    {
+     "k": 4949
+    }
+   ],
+   [
+    4956,
+    1792888236000,
+    "burst",
+    "b4950",
+    0.0,
+    {
+     "k": 4950
+    }
+   ],
+   [
+    4957,
+    1792888237000,
+    "burst",
+    "b4951",
+    -1.0,
+    {
+     "k": 4951
+    }
+   ],
+   [
+    4958,
+    1792888238000,
+    "burst",
+    "b4952",
+    -2.0,
+    {
+     "k": 4952
+    }
+   ],
+   [
+    4959,
+    1792888239000,
+    "burst",
+    "b4953",
+    -3.0,
+    {
+     "k": 4953
+    }
+   ],
+   [
+    4960,
+    1792888240000,
+    "burst",
+    "b4954",
+    -4.0,
+    {
+     "k": 4954
+    }
+   ],
+   [
+    4961,
+    1792888241000,
+    "burst",
+    "b4955",
+    -5.0,
+    {
+     "k": 4955
+    }
+   ],
+   [
+    4962,
+    1792888242000,
+    "burst",
+    "b4956",
+    -6.0,
+    {
+     "k": 4956
+    }
+   ],
+   [
+    4963,
+    1792888243000,
+    "burst",
+    "b4957",
+    -7.0,
+    {
+     "k": 4957
+    }
+   ],
+   [
+    4964,
+    1792888244000,
+    "burst",
+    "b4958",
+    -8.0,
+    {
+     "k": 4958
+    }
+   ],
+   [
+    4965,
+    1792888245000,
+    "burst",
+    "b4959",
+    -9.0,
+    {
+     "k": 4959
+    }
+   ],
+   [
+    4966,
+    1792888246000,
+    "burst",
+    "b4960",
+    -10.0,
+    {
+     "k": 4960
+    }
+   ],
+   [
+    4967,
+    1792888247000,
+    "burst",
+    "b4961",
+    -11.0,
+    {
+     "k": 4961
+    }
+   ],
+   [
+    4968,
+    1792888248000,
+    "burst",
+    "b4962",
+    -12.0,
+    {
+     "k": 4962
+    }
+   ],
+   [
+    4969,
+    1792888249000,
+    "burst",
+    "b4963",
+    -13.0,
+    {
+     "k": 4963
+    }
+   ],
+   [
+    4970,
+    1792888250000,
+    "burst",
+    "b4964",
+    -14.0,
+    {
+     "k": 4964
+    }
+   ],
+   [
+    4971,
+    1792888251000,
+    "burst",
+    "b4965",
+    -15.0,
+    {
+     "k": 4965
+    }
+   ],
+   [
+    4972,
+    1792888252000,
+    "burst",
+    "b4966",
+    -16.0,
+    {
+     "k": 4966
+    }
+   ],
+   [
+    4973,
+    1792888253000,
+    "burst",
+    "b4967",
+    -17.0,
+    {
+     "k": 4967
+    }
+   ],
+   [
+    4974,
+    1792888254000,
+    "burst",
+    "b4968",
+    -18.0,
+    {
+     "k": 4968
+    }
+   ],
+   [
+    4975,
+    1792888255000,
+    "burst",
+    "b4969",
+    -19.0,
+    {
+     "k": 4969
+    }
+   ],
+   [
+    4976,
+    1792888256000,
+    "burst",
+    "b4970",
+    -20.0,
+    {
+     "k": 4970
+    }
+   ],
+   [
+    4977,
+    1792888257000,
+    "burst",
+    "b4971",
+    -21.0,
+    {
+     "k": 4971
+    }
+   ],
+   [
+    4978,
+    1792888258000,
+    "burst",
+    "b4972",
+    -22.0,
+    {
+     "k": 4972
+    }
+   ],
+   [
+    4979,
+    1792888259000,
+    "burst",
+    "b4973",
+    -23.0,
+    {
+     "k": 4973
+    }
+   ],
+   [
+    4980,
+    1792888200000,
+    "burst",
+    "b4974",
+    -24.0,
+    {
+     "k": 4974
+    }
+   ],
+   [
+    4981,
+    1792888201000,
+    "burst",
+    "b4975",
+    -25.0,
+    {
+     "k": 4975
+    }
+   ],
+   [
+    4982,
+    1792888202000,
+    "burst",
+    "b4976",
+    -26.0,
+    {
+     "k": 4976
+    }
+   ],
+   [
+    4983,
+    1792888203000,
+    "burst",
+    "b4977",
+    -27.0,
+    {
+     "k": 4977
+    }
+   ],
+   [
+    4984,
+    1792888204000,
+    "burst",
+    "b4978",
+    -28.0,
+    {
+     "k": 4978
+    }
+   ],
+   [
+    4985,
+    1792888205000,
+    "burst",
+    "b4979",
+    -29.0,
+    {
+     "k": 4979
+    }
+   ],
+   [
+    4986,
+    1792888206000,
+    "burst",
+    "b4980",
+    -30.0,
+    {
+     "k": 4980
+    }
+   ],
+   [
+    4987,
+    1792888207000,
+    "burst",
+    "b4981",
+    -31.0,
+    {
+     "k": 4981
+    }
+   ],
+   [
+    4988,
+    1792888208000,
+    "burst",
+    "b4982",
+    -32.0,
+    {
+     "k": 4982
+    }
+   ],
+   [
+    4989,
+    1792888209000,
+    "burst",
+    "b4983",
+    -33.0,
+    {
+     "k": 4983
+    }
+   ],
+   [
+    4990,
+    1792888210000,
+    "burst",
+    "b4984",
+    -34.0,
+    {
+     "k": 4984
+    }
+   ],
+   [
+    4991,
+    1792888211000,
+    "burst",
+    "b4985",
+    -35.0,
+    {
+     "k": 4985
+    }
+   ],
+   [
+    4992,
+    1792888212000,
+    "burst",
+    "b4986",
+    -36.0,
+    {
+     "k": 4986
+    }
+   ],
+   [
+    4993,
+    1792888213000,
+    "burst",
+    "b4987",
+    -37.0,
+    {
+     "k": 4987
+    }
+   ],
+   [
+    4994,
+    1792888214000,
+    "burst",
+    "b4988",
+    -38.0,
+    {
+     "k": 4988
+    }
+   ],
+   [
+    4995,
+    1792888215000,
+    "burst",
+    "b4989",
+    -39.0,
+    {
+     "k": 4989
+    }
+   ],
+   [
+    4996,
+    1792888216000,
+    "burst",
+    "b4990",
+    -40.0,
+    {
+     "k": 4990
+    }
+   ],
+   [
+    4997,
+    1792888217000,
+    "burst",
+    "b4991",
+    -41.0,
+    {
+     "k": 4991
+    }
+   ],
+   [
+    4998,
+    1792888218000,
+    "burst",
+    "b4992",
+    -42.0,
+    {
+     "k": 4992
+    }
+   ],
+   [
+    4999,
+    1792888219000,
+    "burst",
+    "b4993",
+    -43.0,
+    {
+     "k": 4993
+    }
+   ],
+   [
+    5000,
+    1792888220000,
+    "burst",
+    "b4994",
+    -44.0,
+    {
+     "k": 4994
+    }
+   ],
+   [
+    5001,
+    1792888221000,
+    "burst",
+    "b4995",
+    -45.0,
+    {
+     "k": 4995
+    }
+   ],
+   [
+    5002,
+    1792888222000,
+    "burst",
+    "b4996",
+    -46.0,
+    {
+     "k": 4996
+    }
+   ],
+   [
+    5003,
+    1792888223000,
+    "burst",
+    "b4997",
+    -47.0,
+    {
+     "k": 4997
+    }
+   ],
+   [
+    5004,
+    1792888224000,
+    "burst",
+    "b4998",
+    -48.0,
+    {
+     "k": 4998
+    }
+   ],
+   [
+    5005,
+    1792888225000,
+    "burst",
+    "b4999",
+    -49.0,
+    {
+     "k": 4999
+    }
+   ],
+   [
+    5006,
+    1792888226000,
+    "burst",
+    "b5000",
+    -50.0,
+    {
+     "k": 5000
+    }
+   ],
+   [
+    5007,
+    1792888227000,
+    "burst",
+    "b5001",
+    -51.0,
+    {
+     "k": 5001
+    }
+   ],
+   [
+    5008,
+    1792888228000,
+    "burst",
+    "b5002",
+    -52.0,
+    {
+     "k": 5002
+    }
+   ],
+   [
+    5009,
+    1792888229000,
+    "Nexus",
+    null,
+    -7.6,
+    {
+     "id": 230,
+     "model": "Nexus",
+     "t": "é"
+    }
+   ],
+   [
+    5010,
+    1792888230000,
+    "Acurite",
+    "x",
+    -3.9,
+    {
+     "id": 47,
+     "model": "Acurite",
+     "t": "é"
+    }
+   ],
+   [
+    5011,
+    1792888231000,
+    null,
+    "TPMS:abc",
+    -0.7,
+    {
+     "id": 142,
+     "model": null,
+     "t": "é"
+    }
+   ],
+   [
+    5012,
+    1792888232000,
+    "Nexus",
+    "x",
+    -8.5,
+    {
+     "id": 103,
+     "model": "Nexus",
+     "t": "é"
+    }
+   ],
+   [
+    5013,
+    1792888233000,
+    "Acurite",
+    "Oregon:9",
+    -25.3,
+    {
+     "id": 147,
+     "model": "Acurite",
+     "t": "é"
+    }
+   ],
+   [
+    5014,
+    1792888234000,
+    "burst",
+    "b0",
+    0.0,
+    {
+     "k": 0
+    }
+   ],
+   [
+    5015,
+    1792888235000,
+    "burst",
+    "b1",
+    -1.0,
+    {
+     "k": 1
+    }
+   ],
+   [
+    5016,
+    1792888236000,
+    "burst",
+    "b2",
+    -2.0,
+    {
+     "k": 2
+    }
+   ],
+   [
+    5017,
+    1792888237000,
+    "burst",
+    "b3",
+    -3.0,
+    {
+     "k": 3
+    }
+   ],
+   [
+    5018,
+    1792888238000,
+    "burst",
+    "b4",
+    -4.0,
+    {
+     "k": 4
+    }
+   ],
+   [
+    5019,
+    1792888239000,
+    "burst",
+    "b5",
+    -5.0,
+    {
+     "k": 5
+    }
+   ],
+   [
+    5020,
+    1792888240000,
+    "burst",
+    "b6",
+    -6.0,
+    {
+     "k": 6
+    }
+   ],
+   [
+    5021,
+    1792888241000,
+    "burst",
+    "b7",
+    -7.0,
+    {
+     "k": 7
+    }
+   ],
+   [
+    5022,
+    1792888242000,
+    "burst",
+    "b8",
+    -8.0,
+    {
+     "k": 8
+    }
+   ],
+   [
+    5023,
+    1792888243000,
+    "burst",
+    "b9",
+    -9.0,
+    {
+     "k": 9
+    }
+   ],
+   [
+    5024,
+    1792888244000,
+    "burst",
+    "b10",
+    -10.0,
+    {
+     "k": 10
+    }
+   ],
+   [
+    5025,
+    1792888245000,
+    "burst",
+    "b11",
+    -11.0,
+    {
+     "k": 11
+    }
+   ],
+   [
+    5026,
+    1792888246000,
+    "burst",
+    "b12",
+    -12.0,
+    {
+     "k": 12
+    }
+   ],
+   [
+    5027,
+    1792888247000,
+    "burst",
+    "b13",
+    -13.0,
+    {
+     "k": 13
+    }
+   ],
+   [
+    5028,
+    1792888248000,
+    "burst",
+    "b14",
+    -14.0,
+    {
+     "k": 14
+    }
+   ],
+   [
+    5029,
+    1792888249000,
+    "burst",
+    "b15",
+    -15.0,
+    {
+     "k": 15
+    }
+   ],
+   [
+    5030,
+    1792888250000,
+    "burst",
+    "b16",
+    -16.0,
+    {
+     "k": 16
+    }
+   ],
+   [
+    5031,
+    1792888251000,
+    "burst",
+    "b17",
+    -17.0,
+    {
+     "k": 17
+    }
+   ],
+   [
+    5032,
+    1792888252000,
+    "burst",
+    "b18",
+    -18.0,
+    {
+     "k": 18
+    }
+   ],
+   [
+    5033,
+    1792888253000,
+    "burst",
+    "b19",
+    -19.0,
+    {
+     "k": 19
+    }
+   ],
+   [
+    5034,
+    1792888254000,
+    "burst",
+    "b20",
+    -20.0,
+    {
+     "k": 20
+    }
+   ],
+   [
+    5035,
+    1792888255000,
+    "burst",
+    "b21",
+    -21.0,
+    {
+     "k": 21
+    }
+   ],
+   [
+    5036,
+    1792888256000,
+    "burst",
+    "b22",
+    -22.0,
+    {
+     "k": 22
+    }
+   ],
+   [
+    5037,
+    1792888257000,
+    "burst",
+    "b23",
+    -23.0,
+    {
+     "k": 23
+    }
+   ],
+   [
+    5038,
+    1792888258000,
+    "burst",
+    "b24",
+    -24.0,
+    {
+     "k": 24
+    }
+   ],
+   [
+    5039,
+    1792888259000,
+    "burst",
+    "b25",
+    -25.0,
+    {
+     "k": 25
+    }
+   ],
+   [
+    5040,
+    1792888200000,
+    "burst",
+    "b26",
+    -26.0,
+    {
+     "k": 26
+    }
+   ],
+   [
+    5041,
+    1792888201000,
+    "burst",
+    "b27",
+    -27.0,
+    {
+     "k": 27
+    }
+   ],
+   [
+    5042,
+    1792888202000,
+    "burst",
+    "b28",
+    -28.0,
+    {
+     "k": 28
+    }
+   ],
+   [
+    5043,
+    1792888203000,
+    "burst",
+    "b29",
+    -29.0,
+    {
+     "k": 29
+    }
+   ],
+   [
+    5044,
+    1792888204000,
+    "burst",
+    "b30",
+    -30.0,
+    {
+     "k": 30
+    }
+   ],
+   [
+    5045,
+    1792888205000,
+    "burst",
+    "b31",
+    -31.0,
+    {
+     "k": 31
+    }
+   ],
+   [
+    5046,
+    1792888206000,
+    "burst",
+    "b32",
+    -32.0,
+    {
+     "k": 32
+    }
+   ],
+   [
+    5047,
+    1792888207000,
+    "burst",
+    "b33",
+    -33.0,
+    {
+     "k": 33
+    }
+   ],
+   [
+    5048,
+    1792888208000,
+    "burst",
+    "b34",
+    -34.0,
+    {
+     "k": 34
+    }
+   ],
+   [
+    5049,
+    1792888209000,
+    "burst",
+    "b35",
+    -35.0,
+    {
+     "k": 35
+    }
+   ],
+   [
+    5050,
+    1792888210000,
+    "burst",
+    "b36",
+    -36.0,
+    {
+     "k": 36
+    }
+   ],
+   [
+    5051,
+    1792888211000,
+    "burst",
+    "b37",
+    -37.0,
+    {
+     "k": 37
+    }
+   ],
+   [
+    5052,
+    1792888212000,
+    "burst",
+    "b38",
+    -38.0,
+    {
+     "k": 38
+    }
+   ],
+   [
+    5053,
+    1792888213000,
+    "burst",
+    "b39",
+    -39.0,
+    {
+     "k": 39
+    }
+   ],
+   [
+    5054,
+    1792888214000,
+    null,
+    "Oregon:9",
+    -7.6,
+    {
+     "id": 144,
+     "model": null,
+     "t": "é"
+    }
+   ]
+  ],
+  "rf_readings": [
+   [
+    "Acurite-Tower:1:42",
+    1792879800000,
+    {
+     "humidity": 69.2,
+     "rain_mm": 88.2,
+     "temperature": -4.5
+    },
+    null
+   ],
+   [
+    "Acurite-Tower:1:42",
+    1793086800000,
+    {
+     "channel": 2.9,
+     "humidity": 57.6,
+     "rain_mm": 6.9
+    },
+    -1.8
+   ],
+   [
+    "Nexus-TH:3:7",
+    1792930200000,
+    {
+     "rain_mm": 65.5
+    },
+    -28.8
+   ],
+   [
+    "Oregon:9",
+    1792973400000,
+    {
+     "channel": 2.2,
+     "humidity": 18.2
+    },
+    -20.8
+   ],
+   [
+    "x",
+    1792957200000,
+    {
+     "humidity": 34.2,
+     "rain_mm": 25.8,
+     "temperature": 31.6
+    },
+    null
+   ],
+   [
+    "x",
+    1793038200000,
+    {
+     "humidity": 74.1
+    },
+    -5.1
+   ],
+   [
+    "x",
+    1793108700000,
+    {
+     "channel": 1.3,
+     "humidity": 25.8,
+     "temperature": 38.2
+    },
+    -18.0
+   ]
+  ],
+  "sightings": [
+   [
+    "04:54:3B:DE:37:CF",
+    1792881140500,
+    -71
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792894360500,
+    -58
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792924260500,
+    -72
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792933980500,
+    -88
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792934280500,
+    -55
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792963860500,
+    -69
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792981080500,
+    -78
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792983620500,
+    -84
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792983980500,
+    null
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792989580500,
+    -41
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1792997000500,
+    -47
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793002740500,
+    null
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793032800500,
+    -41
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793040140500,
+    -53
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793050940500,
+    -89
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793092760500,
+    null
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793099560500,
+    -48
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793103560500,
+    -72
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793121180500,
+    -90
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793133180500,
+    -54
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793145740500,
+    -44
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793146960500,
+    -73
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793147040500,
+    -58
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793150640500,
+    -73
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793154480500,
+    -95
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793163680500,
+    -66
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793173360500,
+    -52
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793174560500,
+    -87
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793177640500,
+    -50
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793192080500,
+    -54
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793196060500,
+    -50
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793208820500,
+    null
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793208840500,
+    null
+   ],
+   [
+    "04:54:3B:DE:37:CF",
+    1793224100500,
+    -57
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1792879580500,
+    -75
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1792904060500,
+    -66
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1792921440500,
+    -71
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1792943420500,
+    -61
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1792955320500,
+    -58
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1792996100500,
+    -76
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1792997060500,
+    -56
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1792997840500,
+    -66
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793018100500,
+    -77
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793022080500,
+    null
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793029080500,
+    -90
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793049660500,
+    -61
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793060020500,
+    -61
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793062480500,
+    -51
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793080320500,
+    -81
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793084940500,
+    -43
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793093420500,
+    -64
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793104600500,
+    -42
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793123000500,
+    -61
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793146980500,
+    -85
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793151660500,
+    -77
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793158200500,
+    -53
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793158220500,
+    -82
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793173300500,
+    -44
+   ],
+   [
+    "04:B4:5B:A0:3A:25",
+    1793210980500,
+    -81
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1792879940500,
+    -94
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1792887140500,
+    -53
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1792888940500,
+    -51
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1792897100500,
+    -44
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1792924280500,
+    -77
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1792948960500,
+    -94
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1792959460500,
+    -40
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1792973640500,
+    -56
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793007320500,
+    -68
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793018460500,
+    -95
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793042600500,
+    -90
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793047260500,
+    -76
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793057240500,
+    -76
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793080920500,
+    -93
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793097760500,
+    -43
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793106200500,
+    -38
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793141420500,
+    -57
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793177700500,
+    -42
+   ],
+   [
+    "0C:A1:45:D2:00:4A",
+    1793188360500,
+    -71
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792894680500,
+    -51
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792904360500,
+    -64
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792913820500,
+    -70
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792916640500,
+    -61
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792926740500,
+    -50
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792927880500,
+    -90
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792956900500,
+    -50
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792959380500,
+    null
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792963880500,
+    null
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792964600500,
+    null
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792966780500,
+    -93
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792983580500,
+    -76
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792989620500,
+    -66
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792994260500,
+    -80
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792997080500,
+    -82
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1792997180500,
+    -93
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793009480500,
+    -80
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793013460500,
+    -83
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793020260500,
+    -74
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793030360500,
+    -65
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793050880500,
+    -59
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793116240500,
+    -89
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793139020500,
+    -47
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793174620500,
+    -51
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793181660500,
+    -58
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793188340500,
+    null
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793191720500,
+    -38
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793215280500,
+    null
+   ],
+   [
+    "18:6F:8F:B3:6F:97",
+    1793217740500,
+    -37
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792886540500,
+    -51
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792887140500,
+    -42
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792910500500,
+    -90
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792918440500,
+    -61
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792922740500,
+    -74
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792927760500,
+    -69
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792929680500,
+    -59
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792930360500,
+    -49
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792935320500,
+    -70
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792938920500,
+    -90
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792955980500,
+    -69
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792956580500,
+    -72
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792969200500,
+    -43
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792986680500,
+    null
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1792997100500,
+    -90
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793083080500,
+    -52
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793107160500,
+    -36
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793120540500,
+    -41
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793125600500,
+    -53
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793156300500,
+    -59
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793158820500,
+    -79
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793201540500,
+    null
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793208860500,
+    -57
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793220180500,
+    null
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793226640500,
+    -63
+   ],
+   [
+    "20:DA:45:0A:81:8B",
+    1793229720500,
+    -61
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1792914120500,
+    -95
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1792922660500,
+    -48
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1792923660500,
+    -69
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1792932760500,
+    -48
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1792955380500,
+    -44
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1792963560500,
+    -64
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1792989640500,
+    -41
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793000620500,
+    -95
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793007620500,
+    null
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793009500500,
+    -38
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793030380500,
+    -87
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793050260500,
+    -71
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793051540500,
+    -52
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793057260500,
+    -63
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793059960500,
+    -65
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793068740500,
+    -39
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793085840500,
+    -52
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793097440500,
+    null
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793102340500,
+    -53
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793102940500,
+    -94
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793104240500,
+    -38
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793128660500,
+    -64
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793129500500,
+    -79
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793138960500,
+    -59
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793141480500,
+    -85
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793183460500,
+    -65
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793218360500,
+    -37
+   ],
+   [
+    "24:BE:72:DB:22:2B",
+    1793227240500,
+    -65
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1792910380500,
+    -55
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1792914720500,
+    -42
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1792922720500,
+    -90
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1792926680500,
+    -87
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1792954060500,
+    -56
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1792971060500,
+    -58
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1792981680500,
+    -59
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793015260500,
+    -75
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793024820500,
+    -52
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793038340500,
+    -43
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793065000500,
+    -88
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793078380500,
+    -75
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793094680500,
+    -91
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793111440500,
+    -53
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793118040500,
+    -87
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793118100500,
+    -43
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793130100500,
+    null
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793135300500,
+    -56
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793144840500,
+    -91
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793149440500,
+    -59
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793162120500,
+    -69
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793206420500,
+    -87
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793214680500,
+    -39
+   ],
+   [
+    "34:70:C8:73:F4:3C",
+    1793230380500,
+    -87
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792879520500,
+    -46
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792882940500,
+    -57
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792912920500,
+    -56
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792913520500,
+    -65
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792914780500,
+    -58
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792923340500,
+    null
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792930300500,
+    -51
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792945940500,
+    -39
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792949700500,
+    -77
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792952160500,
+    -47
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792960720500,
+    -83
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792972920500,
+    -57
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792974060500,
+    -38
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792986820500,
+    -57
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1792993900500,
+    -74
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793001240500,
+    -52
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793004920500,
+    -54
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793030400500,
+    -58
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793035200500,
+    -40
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793037600500,
+    -43
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793070540500,
+    -54
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793094020500,
+    -78
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793096540500,
+    -80
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793102280500,
+    -40
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793105580500,
+    -65
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793111380500,
+    -79
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793120580500,
+    -45
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793125900500,
+    -50
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793128840500,
+    -74
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793131380500,
+    -62
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793134100500,
+    -78
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793134400500,
+    -44
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793161220500,
+    -71
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793173660500,
+    null
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793225960500,
+    -86
+   ],
+   [
+    "5E:87:E1:66:FD:88",
+    1793230800500,
+    -85
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1792900100500,
+    -55
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1792927840500,
+    -71
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1792961760500,
+    null
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1792976460500,
+    -84
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1792997780500,
+    -83
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1792998800500,
+    -50
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793090660500,
+    -47
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793093060500,
+    -82
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793128820500,
+    null
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793133480500,
+    -42
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793142080500,
+    -86
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793143940500,
+    -90
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793158120500,
+    -49
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793165120500,
+    -82
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793190220500,
+    -90
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793190820500,
+    -82
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793191420500,
+    null
+   ],
+   [
+    "6A:50:45:1B:C4:00",
+    1793232720500,
+    -63
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1792927780500,
+    -43
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1792932160500,
+    -46
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1792966800500,
+    -54
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1792968900500,
+    -57
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1792980420500,
+    -57
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1792984580500,
+    null
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1792986740500,
+    -93
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793009420500,
+    -79
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793011660500,
+    -48
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793053640500,
+    -40
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793073540500,
+    -36
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793074140500,
+    -86
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793074740500,
+    -73
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793077760500,
+    -58
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793080260500,
+    -93
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793081220500,
+    -74
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793102960500,
+    -82
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793105600500,
+    -92
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793113540500,
+    -55
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793120520500,
+    -62
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793123180500,
+    -73
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793146340500,
+    -53
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793151240500,
+    -56
+   ],
+   [
+    "70:94:81:0D:37:44",
+    1793212860500,
+    null
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792897700500,
+    -70
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792901960500,
+    -93
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792907360500,
+    -60
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792914840500,
+    -57
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792937120500,
+    -65
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792940720500,
+    -70
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792941320500,
+    -71
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792948360500,
+    -75
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792949280500,
+    -55
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792954720500,
+    -68
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792981760500,
+    -68
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792989700500,
+    -80
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1792997160500,
+    -72
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793029140500,
+    -62
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793064280500,
+    -78
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793066800500,
+    -47
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793073240500,
+    -40
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793083020500,
+    -50
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793087060500,
+    -90
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793101960500,
+    -95
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793102260500,
+    -74
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793114140500,
+    -60
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793130120500,
+    -74
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793133500500,
+    -88
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793139620500,
+    -64
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793150040500,
+    -90
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793152020500,
+    -38
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793197860500,
+    -51
+   ],
+   [
+    "CD:5E:DF:7F:E2:35",
+    1793232600500,
+    -84
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792894340500,
+    -61
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792910440500,
+    -51
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792946560500,
+    -50
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792949300500,
+    -65
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792959400500,
+    -73
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792961440500,
+    -49
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792980060500,
+    -48
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792983600500,
+    -61
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792996700500,
+    -53
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1792998820500,
+    -79
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793086440500,
+    -66
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793123060500,
+    -84
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793128900500,
+    null
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793137160500,
+    -42
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793145140500,
+    -85
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793147640500,
+    -76
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793151960500,
+    -55
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793156320500,
+    -56
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793188320500,
+    -43
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793215940500,
+    -57
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793230360500,
+    -73
+   ],
+   [
+    "F3:DB:AA:23:5D:01",
+    1793230440500,
+    -86
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792898300500,
+    -51
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792905560500,
+    -84
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792920240500,
+    -55
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792927860500,
+    -49
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792934880500,
+    -75
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792944140500,
+    -43
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792960060500,
+    -68
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792960120500,
+    -86
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792972860500,
+    null
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792973700500,
+    -75
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1792993960500,
+    -38
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793003100500,
+    -51
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793104980500,
+    -40
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793126560500,
+    -68
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793143880500,
+    -88
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793162420500,
+    -53
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793167220500,
+    -92
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793167820500,
+    -37
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793177020500,
+    -67
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793177340500,
+    -59
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793187660500,
+    -44
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793196040500,
+    -44
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793199720500,
+    -49
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793203340500,
+    -69
+   ],
+   [
+    "FB:C0:E9:61:B7:3E",
+    1793230740500,
+    null
+   ]
+  ],
+  "type_alerts": [
+   [
+    1,
+    "F3:DB:AA:23:5D:01",
+    "phone",
+    "watched",
+    1792949300500,
+    1792949300500,
+    1792954000500
+   ],
+   [
+    2,
+    "20:DA:45:0A:81:8B",
+    "attack",
+    "watched",
+    1793220180500,
+    1793220180500,
+    null
+   ]
+  ],
+  "wigle_lookup_cache": [
+   [
+    "00:11:22:33:44:55",
+    "Acme",
+    1792890900000
+   ],
+   [
+    "00:11:22:33:44:56",
+    null,
+    1793005200000
+   ]
+  ]
+ },
+ "settings_21": {
+  "auth_enabled": true,
+  "auth_password_hash": null,
+  "auth_username": "admin",
+  "ble_spam_alert_enabled": true,
+  "ble_spam_threshold": 40,
+  "ble_spam_window_seconds": 15,
+  "device_retention_days": 0,
+  "drone_alert_enabled": true,
+  "heartbeat_interval": 300,
+  "heartbeat_url": "https://hb.example/x",
+  "min_alert_confidence": "medium",
+  "new_device_threshold_minutes": 0,
+  "notify_new_device": true,
+  "notify_watched_approach": false,
+  "notify_watched_leave": true,
+  "notify_watched_return": true,
+  "ntfy_enabled": true,
+  "ntfy_server": "https://n.example",
+  "ntfy_token": null,
+  "ntfy_topic": "bw-alerts",
+  "prune_days": 30,
+  "prune_min_sightings": 0,
+  "rf_jam_alert_enabled": true,
+  "rf_jam_minutes": 2,
+  "rf_jam_threshold_db": 15,
+  "tracker_follow_alert_enabled": true,
+  "tracker_follow_max_gap_minutes": 20,
+  "tracker_follow_min_minutes": 20,
+  "tracker_follow_min_sightings": 30,
+  "trusted_learn_days": 3,
+  "trusted_ssids": "home\nwork\n",
+  "type_alert_types": [
+   "camera"
+  ],
+  "watch_names": "",
+  "watched_absence_minutes": 12,
+  "watched_return_minutes": 5,
+  "web_port": null
+ },
+ "zone": "Europe/Rome"
+}

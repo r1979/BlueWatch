@@ -11,6 +11,7 @@ mod config;
 mod device_edit;
 mod device_list;
 mod devices;
+mod import;
 mod irk;
 mod key;
 mod mesh;
@@ -35,6 +36,10 @@ pub use device_list::{
     DeviceQuery, ListedDevice, MAX_PAGE_SIZE, SearchHit, SortColumn, TypeFilter,
 };
 pub use devices::Observation;
+pub use import::{
+    IMPORT_STATE_KEY, ImportProgress, ImportReport, LEGACY_SETTINGS_KEY, LocalClock, LocalTime,
+    MESH_TX_KEY_SECRET, StepReport,
+};
 pub use irk::IrkEntry;
 pub use key::{DbKey, KEY_LEN, KeyProvider, KeyfileProvider};
 pub use mesh::{MESH_ACTIVITY_DAYS, MESH_SETTINGS_KEY, MeshActivity};
@@ -100,6 +105,9 @@ pub enum Error {
     /// A stored value does not have the shape the schema promises.
     #[error("corrupt stored value: {0}")]
     Corrupt(String),
+    /// A 2.1 import cannot start or go on.
+    #[error("import: {0}")]
+    Import(String),
     /// A sealed secret was altered, or belongs to another key or row.
     #[error("a sealed secret could not be opened")]
     Seal,
