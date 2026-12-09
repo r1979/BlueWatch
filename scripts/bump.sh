@@ -6,7 +6,7 @@
 #   scripts/bump.sh release  X.Y.Z -> X+1.Y.Z
 #
 # Only the named component goes up; the others stay. A prerelease suffix such as
-# `-alpha.0` is kept as is. Cargo.lock is refreshed so the workspace crates match.
+# `-alpha.0` is kept as is. Cargo.lock and fuzz/Cargo.lock are refreshed so the workspace crates match.
 # The script edits files only; staging and committing stay with the caller.
 set -euo pipefail
 
@@ -56,5 +56,7 @@ cat "$tmp" >"$manifest"
 
 # Keep Cargo.lock in step with the workspace crates; no dependency changes, no network.
 (cd "$root" && cargo update --workspace --offline --quiet)
+# fuzz/ is a separate workspace with its own lockfile that pins bw-model by path.
+(cd "$root" && cargo update --manifest-path fuzz/Cargo.toml -p bw-model --offline --quiet)
 
 echo "$current -> $next"

@@ -1,0 +1,118 @@
+# Crate roles and allowed internal dependencies: the one source for
+# tools/rust/check_deps.py, tools/rust/check_purity.py and `just targets`.
+#
+# role:
+#   pure           sans-IO and portable: no fs/net/process/thread/env, no OS clock, no async
+#                  runtime or I/O crates, no platform cfg (AGENTS.md B§3.3, B§3.9)
+#   platform-free  may do I/O through injected traits, but no platform cfg (B§3.4)
+#   adapter        platform and I/O code lives here
+#   binary         a bins/ crate
+# wasm:  also checked for wasm32-unknown-unknown (B§3.9, B§4.2)
+# deps:  allowed non-dev internal dependencies (plan §2.3); any other edge fails.
+#        Only bluewatch-hci may depend on bw-hci (ADR-026).
+
+[crates.bw-model]
+role = "pure"
+wasm = true
+deps = []
+
+[crates.bw-decode]
+role = "pure"
+deps = ["bw-model"]
+
+[crates.bw-store]
+role = "adapter"
+deps = ["bw-model", "bw-decode"]
+
+[crates.bw-hci]
+role = "adapter"
+deps = ["bw-model"]
+
+[crates.bw-radio-ble]
+role = "adapter"
+deps = ["bw-model", "bw-decode"]
+
+[crates.bw-radio-wifi]
+role = "adapter"
+deps = ["bw-model", "bw-decode"]
+
+[crates.bw-radio-sdr]
+role = "adapter"
+deps = ["bw-model", "bw-decode"]
+
+[crates.bw-mesh]
+role = "adapter"
+deps = ["bw-model", "bw-decode"]
+
+[crates.bw-net]
+role = "adapter"
+deps = ["bw-model"]
+
+[crates.bw-card]
+role = "adapter"
+deps = ["bw-model"]
+
+[crates.bw-anchor]
+role = "adapter"
+deps = ["bw-model"]
+
+[crates.bw-auth]
+role = "platform-free"
+deps = ["bw-model", "bw-store"]
+
+[crates.bw-evidence]
+role = "platform-free"
+deps = ["bw-model", "bw-decode", "bw-store", "bw-card", "bw-anchor"]
+
+[crates.bw-core]
+role = "platform-free"
+deps = [
+  "bw-model",
+  "bw-decode",
+  "bw-store",
+  "bw-radio-ble",
+  "bw-radio-wifi",
+  "bw-radio-sdr",
+  "bw-mesh",
+  "bw-net",
+  "bw-evidence",
+]
+
+[crates.bw-server]
+role = "adapter"
+deps = ["bw-model", "bw-store", "bw-core", "bw-auth", "bw-evidence"]
+
+[crates.bw-client]
+role = "adapter"
+wasm = true
+deps = ["bw-model"]
+
+[crates.bw-ui-core]
+role = "pure"
+wasm = true
+deps = ["bw-model", "bw-client"]
+
+[crates.bw-ui]
+role = "adapter"
+wasm = true
+deps = ["bw-model", "bw-client", "bw-ui-core"]
+
+[crates.bw-app]
+role = "adapter"
+deps = ["bw-model", "bw-client", "bw-ui-core"]
+
+[crates.bluewatch]
+role = "binary"
+deps = ["bw-model", "bw-core", "bw-server", "bw-store", "bw-evidence"]
+
+[crates.bluewatch-ear]
+role = "binary"
+deps = ["bw-model", "bw-decode", "bw-net", "bw-radio-ble"]
+
+[crates.bluewatch-hci]
+role = "binary"
+deps = ["bw-model", "bw-hci"]
+
+[crates.bluewatch-import]
+role = "binary"
+deps = ["bw-model", "bw-store"]

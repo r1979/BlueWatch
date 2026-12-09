@@ -40,6 +40,28 @@ The version is declared in `Cargo.toml` (`[workspace.package]`). Never edit it b
 Run `just pr` (tools: `just tools`). It is the same gate CI runs. Do not report work as done if
 it fails, and do not skip a check to get green.
 
+## Conventions established by the gate
+
+New code follows these from the start. `just pr` enforces the lint, `clippy.toml`, fuzz-target,
+parity and coverage rules; the rest are review rules.
+
+- Shared domain types (`BdAddr`, `UtcMs`, `DurationMs`, `hex_byte`) live in bw-model. Other
+  crates use them; they never define their own address, time or hex parsing.
+- Pure crates (`role = "pure"` in `tools/rust/crates.toml`) deny `indexing_slicing` and
+  `arithmetic_side_effects` in `lib.rs` and carry the generated `clippy.toml` (`just sync-clippy`).
+- Every pure crate with code is used by a fuzz target in `fuzz/fuzz_targets/`, seeded from its
+  golden fixtures. Serde types are fuzzed through `from_slice`, `from_reader` and `from_value`.
+- A ported module moves its fixture from `SHAPE_ONLY` to `PORTED` in
+  `crates/bw-decode/tests/golden_fixtures.rs`. Every case must match 2.1 unless
+  `tests/golden/exclusions.toml` lists it with an issue and a reason.
+- Secrets are wrapped types: wiped on drop (`zeroize`), constant-time `==` (`subtle`), redacted
+  `Debug`, no `Clone`/`Display`, taken in and handed out as `Zeroizing`.
+- Serde on newtypes goes through validating `try_from` with owned input (`String`), never
+  `&str`.
+- Each crate that gains code gets a floor in `tools/rust/coverage_floors.toml` (adding one is a
+  policy change and needs an ADR, as that file says).
+- Findings deliberately deferred are listed in `docs/dev/follow-ups.md`, each with its trigger.
+
 ---
 
 # Part B: General practice for multiplatform ports to Rust

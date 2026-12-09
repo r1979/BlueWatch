@@ -16,4 +16,7 @@ Each line is `{"fn", "input", "output"}`. Encodings: manufacturer data as
 The corpus is deterministic (fixed seed): re-running the exporter must give identical
 files. Cases the port must not reproduce go in `exclusions.toml`.
 
+Parity: `crates/bw-decode/tests/golden_fixtures.rs` runs every case of a ported fixture
+through the Rust port (`rpa.jsonl` so far) and checks the others for shape only.
+
 Regenerate: `just golden` (needs `.venv` with `cryptography`, as 2.1 does).
