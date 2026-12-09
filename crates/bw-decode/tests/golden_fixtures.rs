@@ -18,7 +18,7 @@ use aes as _;
 use proptest as _;
 use subtle as _;
 use thiserror as _;
-use zeroize as _;
+use zeroize::Zeroizing;
 
 use bw_decode::{Irk, ah, resolves};
 use bw_model::BdAddr;
@@ -124,13 +124,13 @@ fn port(case: &Value, at: &str) -> Value {
     let input = &case["input"];
     match case["fn"].as_str().unwrap() {
         "ah" => {
-            let irk = Irk::from_bytes(&mut hex(input["irk"].as_str().unwrap(), at));
+            let irk = Irk::from_bytes(Zeroizing::new(hex(input["irk"].as_str().unwrap(), at)));
             let [a, b, c] = ah(&irk, hex(input["prand"].as_str().unwrap(), at));
             Value::from(format!("{a:02x}{b:02x}{c:02x}"))
         }
         // 2.1 took the MAC as a string and returned false for anything unparsable.
         "resolve_rpa" => {
-            let irk = Irk::from_bytes(&mut hex(input["irk"].as_str().unwrap(), at));
+            let irk = Irk::from_bytes(Zeroizing::new(hex(input["irk"].as_str().unwrap(), at)));
             Value::from(
                 BdAddr::parse(input["mac"].as_str().unwrap()).is_ok_and(|a| resolves(&irk, a)),
             )

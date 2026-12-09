@@ -8,8 +8,9 @@ use aes::Aes128;
 use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use bw_model::BdAddr;
 use core::fmt;
+use core::fmt::Write as _;
 use subtle::ConstantTimeEq;
-use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 /// A 128-bit Identity Resolving Key: a secret (AGENTS.md B§7.2, plan §11 S6).
 ///
@@ -47,7 +48,8 @@ impl fmt::Debug for Irk {
 /// Why a string is not a valid IRK.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum IrkParseError {
-    /// After removing `0x`, `:` and `-`, the string is not 32 characters long.
+    /// After removing `0x`, `:` and `-`, the string is not 32 characters long. The count is in
+    /// Unicode scalar values (`char`s), not bytes, as in 2.1.
     #[error("IRK must be exactly 16 bytes (32 hex chars), got {0} chars")]
     Length(usize),
     /// The string contains a character that is not a hex digit.
@@ -56,30 +58,26 @@ pub enum IrkParseError {
 }
 
 impl Irk {
-    /// Moves 16 key bytes into an `Irk` and wipes the source, so no unwiped copy is left
-    /// with the caller.
-    ///
-    /// Pass the caller's own buffer. `&mut { key }` or `&mut [..; 16]` copies into a temporary
-    /// first, so only the temporary is wiped and `key` keeps the secret (fine in tests).
+    /// Takes 16 key bytes that are already wiped on drop. The source is consumed and wiped
+    /// here, so the type, not the caller, guarantees no plain copy is left behind (beyond the
+    /// limits stated on [`Irk`]).
     #[must_use]
-    pub fn from_bytes(bytes: &mut [u8; 16]) -> Self {
-        let irk = Self(*bytes);
-        bytes.zeroize();
-        irk
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "taking ownership is what drops, and so wipes, the caller's buffer here"
+    )]
+    pub fn from_bytes(bytes: Zeroizing<[u8; 16]>) -> Self {
+        Self(*bytes)
     }
 
     /// The key as 32 lower-case hex digits, wiped when the returned string is dropped.
     #[must_use]
     pub fn to_hex(&self) -> Zeroizing<String> {
-        const DIGITS: &[u8; 16] = b"0123456789abcdef";
+        // One fixed-width write into a buffer that never reallocates, so no partial copy of
+        // the key is freed unwiped and no digit can be skipped.
         let mut out = Zeroizing::new(String::with_capacity(32));
-        for byte in self.0 {
-            for nibble in [byte >> 4, byte & 0x0f] {
-                if let Some(&d) = DIGITS.get(usize::from(nibble)) {
-                    out.push(char::from(d));
-                }
-            }
-        }
+        let written = write!(out, "{:032x}", u128::from_be_bytes(self.0));
+        debug_assert!(written.is_ok(), "writing to a String cannot fail");
         out
     }
 
@@ -150,6 +148,7 @@ mod tests {
     use super::{BdAddr, Irk, IrkParseError, ah, resolves};
     use core::fmt::Write;
     use proptest::prelude::*;
+    use zeroize::Zeroizing;
 
     fn irk(hex: &str) -> Irk {
         Irk::parse_hex(hex).unwrap()
@@ -166,7 +165,7 @@ mod tests {
 
     #[test]
     fn irk_accepts_prefix_separators_and_whitespace() {
-        let want = Irk::from_bytes(&mut [0xab; 16]);
+        let want = Irk::from_bytes(Zeroizing::new([0xab; 16]));
         assert_eq!(irk("0xabababababababababababababababab"), want);
         assert_eq!(irk("0XABABABABABABABABABABABABABABABAB"), want);
         assert_eq!(
@@ -205,16 +204,8 @@ mod tests {
     }
 
     #[test]
-    fn from_bytes_wipes_the_source() {
-        let mut src = [0x5a; 16];
-        let k = Irk::from_bytes(&mut src);
-        assert_eq!(src, [0; 16]);
-        assert_eq!(k.to_hex().as_str(), "5a".repeat(16));
-    }
-
-    #[test]
     fn irk_hides_and_reveals_only_on_request() {
-        let k = Irk::from_bytes(&mut [0x0f; 16]);
+        let k = Irk::from_bytes(Zeroizing::new([0x0f; 16]));
         assert_eq!(format!("{k:?}"), "Irk(..)");
         assert_eq!(k.to_hex().as_str(), "0f".repeat(16));
     }
@@ -223,15 +214,15 @@ mod tests {
     fn irk_equality_compares_every_byte() {
         let mut other = [7_u8; 16];
         assert_eq!(
-            Irk::from_bytes(&mut [7; 16]),
-            Irk::from_bytes(&mut { other })
+            Irk::from_bytes(Zeroizing::new([7; 16])),
+            Irk::from_bytes(Zeroizing::new(other))
         );
         if let Some(last) = other.last_mut() {
             *last = 8;
         }
         assert_ne!(
-            Irk::from_bytes(&mut [7; 16]),
-            Irk::from_bytes(&mut { other })
+            Irk::from_bytes(Zeroizing::new([7; 16])),
+            Irk::from_bytes(Zeroizing::new(other))
         );
     }
 
@@ -271,7 +262,7 @@ mod tests {
     proptest! {
         #[test]
         fn generated_rpas_resolve(key: [u8; 16], prand in any::<[u8; 3]>()) {
-            let k = Irk::from_bytes(&mut { key });
+            let k = Irk::from_bytes(Zeroizing::new(key));
             let [p0, p1, p2] = prand;
             let p0 = (p0 & 0x3f) | 0x40;
             let [h0, h1, h2] = ah(&k, [p0, p1, p2]);
@@ -285,7 +276,7 @@ mod tests {
             top in prop::sample::select(vec![0b00_u8, 0b10, 0b11]),
         ) {
             // The hash matches, so only the address-type check can reject it.
-            let k = Irk::from_bytes(&mut { key });
+            let k = Irk::from_bytes(Zeroizing::new(key));
             let [p0, p1, p2] = prand;
             let p0 = (p0 & 0x3f) | (top << 6);
             let [h0, h1, h2] = ah(&k, [p0, p1, p2]);
@@ -296,12 +287,12 @@ mod tests {
 
         #[test]
         fn valid_irk_text_parses_to_its_key((text, key) in irk_text()) {
-            prop_assert_eq!(Irk::parse_hex(&text), Ok(Irk::from_bytes(&mut { key })));
+            prop_assert_eq!(Irk::parse_hex(&text), Ok(Irk::from_bytes(Zeroizing::new(key))));
         }
 
         #[test]
         fn to_hex_round_trips(key: [u8; 16]) {
-            let k = Irk::from_bytes(&mut { key });
+            let k = Irk::from_bytes(Zeroizing::new(key));
             prop_assert_eq!(k.to_hex().len(), 32);
             prop_assert_eq!(Irk::parse_hex(&k.to_hex()), Ok(k));
         }
