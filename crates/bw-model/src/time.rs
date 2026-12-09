@@ -8,10 +8,9 @@ use serde::{Deserialize, Serialize};
 ///
 /// The only wall-clock time type in the backend. Local time exists only in the UI.
 /// Always within [`UtcMs::MIN`] ..= [`UtcMs::MAX`] (ADR-028). Serializes as a bare integer of
-/// milliseconds; deserializing an integer outside that range fails.
-#[derive(
-    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default, Serialize, Deserialize,
-)]
+/// milliseconds; deserializing an integer outside that range fails. There is deliberately no
+/// `Default`: an instant must come from a clock or from input, never from a forgotten field.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(try_from = "i64", into = "i64")]
 pub struct UtcMs(i64);
 
@@ -52,6 +51,33 @@ impl DurationMs {
     pub const fn as_millis(self) -> i64 {
         self.0
     }
+
+    /// `self + other`, or `None` on overflow.
+    #[must_use]
+    pub const fn checked_add(self, other: Self) -> Option<Self> {
+        match self.0.checked_add(other.0) {
+            Some(v) => Some(Self(v)),
+            None => None,
+        }
+    }
+
+    /// `self - other`, or `None` on overflow.
+    #[must_use]
+    pub const fn checked_sub(self, other: Self) -> Option<Self> {
+        match self.0.checked_sub(other.0) {
+            Some(v) => Some(Self(v)),
+            None => None,
+        }
+    }
+
+    /// `-self`, or `None` for the most negative span, which has no positive counterpart.
+    #[must_use]
+    pub const fn checked_neg(self) -> Option<Self> {
+        match self.0.checked_neg() {
+            Some(v) => Some(Self(v)),
+            None => None,
+        }
+    }
 }
 
 impl UtcMs {
@@ -90,13 +116,13 @@ impl UtcMs {
         }
     }
 
-    /// Signed span `self - earlier`, or `None` on overflow.
+    /// Signed span `self - earlier`; negative if `earlier` is later.
+    ///
+    /// Cannot overflow: both instants lie in `0 ..= MAX` (ADR-028), so the difference is within
+    /// `-MAX ..= MAX`, far inside `i64`.
     #[must_use]
-    pub const fn checked_duration_since(self, earlier: Self) -> Option<DurationMs> {
-        match self.0.checked_sub(earlier.0) {
-            Some(v) => Some(DurationMs(v)),
-            None => None,
-        }
+    pub const fn duration_since(self, earlier: Self) -> DurationMs {
+        DurationMs(self.0 - earlier.0)
     }
 }
 
@@ -134,7 +160,7 @@ mod tests {
     use super::{DurationMs, OutOfRange, UtcMs};
     use proptest::prelude::*;
 
-    const MAX_MS: i64 = 253_402_300_799_999;
+    const MAX_MS: i64 = UtcMs::MAX.as_millis();
 
     fn t(ms: i64) -> UtcMs {
         UtcMs::from_millis(ms).unwrap()
@@ -143,7 +169,6 @@ mod tests {
     #[test]
     fn epoch_is_zero() {
         assert_eq!(UtcMs::EPOCH.as_millis(), 0);
-        assert_eq!(UtcMs::default(), UtcMs::EPOCH);
         assert_eq!(UtcMs::MIN, UtcMs::EPOCH);
         assert_eq!(DurationMs::default(), DurationMs::ZERO);
     }
@@ -197,6 +222,32 @@ mod tests {
     }
 
     #[test]
+    fn duration_since_spans_the_whole_range_both_ways() {
+        assert_eq!(
+            UtcMs::MAX.duration_since(UtcMs::MIN),
+            DurationMs::from_millis(MAX_MS)
+        );
+        assert_eq!(
+            UtcMs::MIN.duration_since(UtcMs::MAX),
+            DurationMs::from_millis(-MAX_MS)
+        );
+        assert_eq!(t(7).duration_since(t(7)), DurationMs::ZERO);
+    }
+
+    #[test]
+    fn duration_arithmetic_reports_overflow() {
+        let max = DurationMs::from_millis(i64::MAX);
+        let min = DurationMs::from_millis(i64::MIN);
+        let one = DurationMs::from_millis(1);
+        assert_eq!(max.checked_add(one), None);
+        assert_eq!(min.checked_sub(one), None);
+        assert_eq!(min.checked_neg(), None);
+        assert_eq!(one.checked_neg(), Some(DurationMs::from_millis(-1)));
+        assert_eq!(one.checked_add(one), Some(DurationMs::from_millis(2)));
+        assert_eq!(one.checked_sub(one), Some(DurationMs::ZERO));
+    }
+
+    #[test]
     fn leaving_the_range_is_reported_not_wrapped() {
         assert_eq!(UtcMs::MAX.checked_add(DurationMs::from_millis(1)), None);
         assert_eq!(UtcMs::MIN.checked_add(DurationMs::from_millis(-1)), None);
@@ -214,7 +265,7 @@ mod tests {
             let later = start.checked_add(d);
             prop_assert!(later.is_some());
             if let Some(later) = later {
-                prop_assert_eq!(later.checked_duration_since(start), Some(d));
+                prop_assert_eq!(later.duration_since(start), d);
             }
         }
 
@@ -226,6 +277,12 @@ mod tests {
         #[test]
         fn ordering_matches_millis(a in 0..=MAX_MS, b in 0..=MAX_MS) {
             prop_assert_eq!(t(a).cmp(&t(b)), a.cmp(&b));
+        }
+
+        #[test]
+        fn duration_add_sub_round_trips(a in -1_i64 << 62..1_i64 << 62, b in -1_i64 << 62..1_i64 << 62) {
+            let (a, b) = (DurationMs::from_millis(a), DurationMs::from_millis(b));
+            prop_assert_eq!(a.checked_add(b).and_then(|s| s.checked_sub(b)), Some(a));
         }
 
         #[test]
