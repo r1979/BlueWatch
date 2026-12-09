@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Keep platform code and I/O out of the pure-core crates (AGENTS.md B§3.3, B§3.4, B§3.9).
 
+Roles come from tools/rust/crates.toml.
+
 - PURE crates are sans-IO and portable to wasm: no filesystem, network, process, thread,
   environment or OS-clock access, no async runtime or I/O dependency, no platform `cfg`.
 - PLATFORM_FREE crates may do I/O through injected traits but contain no platform `cfg`.
+- Platform `cfg` keys: target_os, target_family, target_arch, target_vendor, target_env,
+  unix, windows.
 - Every other crate is an adapter (or a binary) and may use both.
 
 A text scan, not a type check: it reads every `.rs` file under the crate's `src/` (comments
@@ -15,11 +19,12 @@ import re
 import sys
 import tomllib
 
-PURE = {"bw-model", "bw-decode", "bw-ui-core"}
-PLATFORM_FREE = PURE | {"bw-core", "bw-auth", "bw-evidence"}
+CRATES = tomllib.loads(pathlib.Path("tools/rust/crates.toml").read_text())["crates"]
+PURE = {n for n, c in CRATES.items() if c["role"] == "pure"}
+PLATFORM_FREE = PURE | {n for n, c in CRATES.items() if c["role"] == "platform-free"}
 
 # `#[cfg(...)]`, `#[cfg_attr(...)]` and `cfg!(...)`, without crossing the attribute's `]` or `;`.
-PLATFORM_CFG = re.compile(r"\b(?:cfg_attr|cfg!?)\s*\([^\];]*?\b(?:target_os|target_family|unix|windows)\b")
+PLATFORM_CFG = re.compile(r"\b(?:cfg_attr|cfg!?)\s*\([^\];]*?\b(?:target_os|target_family|target_arch|target_vendor|target_env|unix|windows)\b")
 IO_USE = re.compile(
     r"\bstd::(?:fs|net|process|thread|env)\b"
     r"|\bstd::time::(?:SystemTime|Instant)\b"
@@ -41,7 +46,7 @@ def main() -> int:
     for crate in sorted(PLATFORM_FREE):
         manifest = root / crate / "Cargo.toml"
         if not manifest.is_file():
-            errors.append(f"{crate}: listed in check_purity.py but crates/{crate} does not exist")
+            errors.append(f"{crate}: in crates.toml but crates/{crate} does not exist")
             continue
         if crate in PURE:
             deps = tomllib.loads(manifest.read_text()).get("dependencies", {})

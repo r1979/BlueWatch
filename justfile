@@ -34,7 +34,8 @@ structure:
 
 # Crates compiled for the browser; they may not use a runtime, threads, the filesystem or the
 # OS clock (AGENTS.md B§3.9).
-wasm_crates := "-p bw-model -p bw-client -p bw-ui-core -p bw-ui"
+# Listed with `wasm = true` in tools/rust/crates.toml.
+wasm_crates := `python3 -c 'import tomllib; c = tomllib.load(open("tools/rust/crates.toml", "rb"))["crates"]; print(" ".join("-p " + n for n, v in c.items() if v.get("wasm")))'`
 
 # Every target in rust-toolchain.toml is built (AGENTS.md B§4.2): the wasm crates for
 # wasm32, the whole workspace for each Linux target. `check` only, so no cross linker.
@@ -88,7 +89,7 @@ fmt:
     cargo fmt --all
     taplo fmt
 
-# Tools the gate needs, at the versions CI uses.
+# Tools the gate needs, at the exact versions CI uses (keep in step with rust-pr.yml).
 tools:
-    cargo binstall --no-confirm --locked cargo-nextest@0.9 cargo-deny@0.18 cargo-llvm-cov@0.6 taplo-cli@0.10 typos-cli@1 cargo-fuzz@0.13
+    cargo binstall --no-confirm --locked just@1.59.0 cargo-nextest@0.9.152 cargo-deny@0.19.4 cargo-llvm-cov@0.9.1 taplo-cli@0.10.0 typos-cli@1.53.0 cargo-fuzz@0.13.2
     rustup toolchain install {{fuzz_toolchain}} --profile minimal
