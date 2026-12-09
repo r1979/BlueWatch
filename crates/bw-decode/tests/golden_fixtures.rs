@@ -54,6 +54,7 @@ fn exclusions() -> BTreeSet<(String, usize)> {
         return BTreeSet::new();
     };
     let mut out = BTreeSet::new();
+    let mut case_counts = std::collections::BTreeMap::new();
     for e in entries.as_array().unwrap() {
         let file = e["file"].as_str().unwrap().to_owned();
         let line = usize::try_from(e["line"].as_integer().unwrap()).unwrap();
@@ -66,7 +67,11 @@ fn exclusions() -> BTreeSet<(String, usize)> {
             "{file}:{line}: exclusion without reason"
         );
         assert!(
-            line >= 1 && line <= load(&file).len(),
+            line >= 1
+                && line
+                    <= *case_counts
+                        .entry(file.clone())
+                        .or_insert_with(|| load(&file).len()),
             "{file}:{line}: no such case"
         );
         assert!(
@@ -97,13 +102,13 @@ fn port(case: &Value, at: &str) -> Value {
     let input = &case["input"];
     match case["fn"].as_str().unwrap() {
         "ah" => {
-            let irk = Irk::from_bytes(hex(input["irk"].as_str().unwrap(), at));
+            let irk = Irk::from_bytes(&mut hex(input["irk"].as_str().unwrap(), at));
             let [a, b, c] = ah(&irk, hex(input["prand"].as_str().unwrap(), at));
             Value::from(format!("{a:02x}{b:02x}{c:02x}"))
         }
         // 2.1 took the MAC as a string and returned false for anything unparsable.
         "resolve_rpa" => {
-            let irk = Irk::from_bytes(hex(input["irk"].as_str().unwrap(), at));
+            let irk = Irk::from_bytes(&mut hex(input["irk"].as_str().unwrap(), at));
             Value::from(
                 BdAddr::parse(input["mac"].as_str().unwrap()).is_ok_and(|a| resolves(&irk, a)),
             )

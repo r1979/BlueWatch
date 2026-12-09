@@ -18,3 +18,7 @@ Run it locally with `just pr` (install tools with `just tools`).
 | migration tests | — | P2 |
 | OpenAPI diff | — | P4, with the first route |
 | `leptosfmt`, `wasm-bindgen-test`, Playwright smoke, per-route size budgets | — | U1–U3 |
+
+Note: most workspace crates are still empty stubs, so the dependency-direction and purity
+checks have so far only been exercised against planted violations (`tools/rust/test_checks.py`)
+and the code in bw-model and bw-decode. Each crate that gains code adds real edges for them.

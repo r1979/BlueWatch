@@ -199,7 +199,7 @@ mod tests {
         }
 
         #[test]
-        fn arbitrary_text_parses_only_to_round_tripping_values(s in "[0-9a-fA-F:\\-xg ]{0,24}") {
+        fn arbitrary_text_parses_only_to_round_tripping_values(s in "[0-9a-fA-F:\\-xg \u{e9}\u{6f22}\u{1f600}]{0,24}") {
             if let Ok(a) = BdAddr::parse(&s) {
                 prop_assert_eq!(BdAddr::parse(&a.to_string()), Ok(a));
             }

@@ -9,7 +9,7 @@ use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use bw_model::BdAddr;
 use core::fmt;
 use subtle::ConstantTimeEq;
-use zeroize::{ZeroizeOnDrop, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// A 128-bit Identity Resolving Key: a secret (AGENTS.md B§7.2, plan §11 S6).
 ///
@@ -52,10 +52,13 @@ pub enum IrkParseError {
 }
 
 impl Irk {
-    /// Wraps 16 key bytes.
+    /// Moves 16 key bytes into an `Irk` and wipes the source, so no unwiped copy is left
+    /// with the caller.
     #[must_use]
-    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
-        Self(bytes)
+    pub fn from_bytes(bytes: &mut [u8; 16]) -> Self {
+        let irk = Self(*bytes);
+        bytes.zeroize();
+        irk
     }
 
     /// The key bytes, for storage under the at-rest key provider (ADR-024).
@@ -135,6 +138,8 @@ pub fn ah(irk: &Irk, prand: [u8; 3]) -> [u8; 3] {
 #[must_use]
 pub fn resolves(irk: &Irk, addr: BdAddr) -> bool {
     let [p0, p1, p2, h0, h1, h2] = addr.octets();
+    // Plain `==` is fine: both sides derive from the public address, and `ah` output reveals
+    // nothing about the key beyond what the address already shows on air.
     addr.is_rpa() && ah(irk, [p0, p1, p2]) == [h0, h1, h2]
 }
 
@@ -159,7 +164,7 @@ mod tests {
 
     #[test]
     fn irk_accepts_prefix_separators_and_whitespace() {
-        let want = Irk::from_bytes([0xab; 16]);
+        let want = Irk::from_bytes(&mut [0xab; 16]);
         assert_eq!(irk("0xabababababababababababababababab"), want);
         assert_eq!(irk("0XABABABABABABABABABABABABABABABAB"), want);
         assert_eq!(
@@ -198,8 +203,16 @@ mod tests {
     }
 
     #[test]
+    fn from_bytes_wipes_the_source() {
+        let mut src = [0x5a; 16];
+        let k = Irk::from_bytes(&mut src);
+        assert_eq!(src, [0; 16]);
+        assert_eq!(k.as_bytes(), &[0x5a; 16]);
+    }
+
+    #[test]
     fn irk_hides_and_reveals_only_on_request() {
-        let k = Irk::from_bytes([0x0f; 16]);
+        let k = Irk::from_bytes(&mut [0x0f; 16]);
         assert_eq!(format!("{k:?}"), "Irk(..)");
         assert_eq!(k.to_hex().as_str(), "0f".repeat(16));
     }
@@ -207,11 +220,17 @@ mod tests {
     #[test]
     fn irk_equality_compares_every_byte() {
         let mut other = [7_u8; 16];
-        assert_eq!(Irk::from_bytes([7; 16]), Irk::from_bytes(other));
+        assert_eq!(
+            Irk::from_bytes(&mut [7; 16]),
+            Irk::from_bytes(&mut { other })
+        );
         if let Some(last) = other.last_mut() {
             *last = 8;
         }
-        assert_ne!(Irk::from_bytes([7; 16]), Irk::from_bytes(other));
+        assert_ne!(
+            Irk::from_bytes(&mut [7; 16]),
+            Irk::from_bytes(&mut { other })
+        );
     }
 
     #[test]
@@ -250,7 +269,7 @@ mod tests {
     proptest! {
         #[test]
         fn generated_rpas_resolve(key: [u8; 16], prand in any::<[u8; 3]>()) {
-            let k = Irk::from_bytes(key);
+            let k = Irk::from_bytes(&mut { key });
             let [p0, p1, p2] = prand;
             let p0 = (p0 & 0x3f) | 0x40;
             let [h0, h1, h2] = ah(&k, [p0, p1, p2]);
@@ -264,7 +283,7 @@ mod tests {
             top in prop::sample::select(vec![0b00_u8, 0b10, 0b11]),
         ) {
             // The hash matches, so only the address-type check can reject it.
-            let k = Irk::from_bytes(key);
+            let k = Irk::from_bytes(&mut { key });
             let [p0, p1, p2] = prand;
             let p0 = (p0 & 0x3f) | (top << 6);
             let [h0, h1, h2] = ah(&k, [p0, p1, p2]);
@@ -275,17 +294,18 @@ mod tests {
 
         #[test]
         fn valid_irk_text_parses_to_its_key((text, key) in irk_text()) {
-            prop_assert_eq!(Irk::parse_hex(&text), Ok(Irk::from_bytes(key)));
+            prop_assert_eq!(Irk::parse_hex(&text), Ok(Irk::from_bytes(&mut { key })));
         }
 
         #[test]
         fn to_hex_round_trips(key: [u8; 16]) {
-            let k = Irk::from_bytes(key);
+            let k = Irk::from_bytes(&mut { key });
+            prop_assert_eq!(k.to_hex().len(), 32);
             prop_assert_eq!(Irk::parse_hex(&k.to_hex()), Ok(k));
         }
 
         #[test]
-        fn arbitrary_text_parses_only_to_round_tripping_keys(s in "[0-9a-fA-F:\\-xg ]{0,40}") {
+        fn arbitrary_text_parses_only_to_round_tripping_keys(s in "[0-9a-fA-F:\\-xg \u{e9}\u{6f22}\u{1f600}]{0,40}") {
             if let Ok(k) = Irk::parse_hex(&s) {
                 prop_assert_eq!(Irk::parse_hex(&k.to_hex()), Ok(k));
             }
