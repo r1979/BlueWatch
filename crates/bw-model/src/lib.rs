@@ -8,6 +8,7 @@ pub mod device;
 mod device_type;
 pub mod live;
 pub mod mesh;
+pub mod settings;
 mod time;
 
 pub use adv::AdvBlock;
@@ -17,4 +18,5 @@ pub use device::{
 pub use device_type::{Confidence, DeviceType};
 pub use live::{AppleActivity, DroneRemoteId, DultState, SamsungStatus};
 pub use mesh::{MeshMessage, MeshNetwork, MeshNode, MeshPacketKey};
+pub use settings::{DeviceGroup, Settings};
 pub use time::UtcMs;

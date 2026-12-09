@@ -6,6 +6,7 @@
 //! transaction; reads use a pool of read-only connections (WAL).
 #![warn(missing_docs)]
 
+mod config;
 mod device_edit;
 mod device_list;
 mod devices;
@@ -24,6 +25,7 @@ use std::time::Duration;
 use r2d2_sqlite::SqliteConnectionManager;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
+pub use config::SETTINGS_KEY;
 pub use device_edit::{NotifyEvent, NotifyOverride};
 pub use device_list::{
     DeviceQuery, ListedDevice, MAX_PAGE_SIZE, SearchHit, SortColumn, TypeFilter,

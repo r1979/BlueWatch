@@ -7,13 +7,14 @@ use hmac as _;
 use r2d2 as _;
 use r2d2_sqlite as _;
 use refinery as _;
+use serde as _;
 use serde_json as _;
 use sha2 as _;
 use thiserror as _;
 use zeroize as _;
 
 use bw_decode::rpa::Irk;
-use bw_model::UtcMs;
+use bw_model::{DeviceGroup, Settings, UtcMs};
 use bw_store::{
     DbKey, DeviceQuery, Error, NotifyEvent, NotifyOverride, Observation, Options, Result, Store,
 };
@@ -353,5 +354,97 @@ fn stats_buckets_check_bounds() -> Result<()> {
             .collect::<Vec<_>>(),
         [vec![false, true], vec![false, false]]
     );
+    Ok(())
+}
+
+#[test]
+fn secrets_settings_and_group_rules() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("c.db"), &key(10), Options::default())?;
+    let now = UtcMs::from_millis(42);
+    assert_eq!(s.secret("ntfy_token")?, None);
+    s.set_secret("ntfy_token", b"tk_live", now)?;
+    s.set_secret("wigle_token", b"other", now)?;
+    assert_eq!(
+        s.secret("ntfy_token")?.as_deref().map(Vec::as_slice),
+        Some(&b"tk_live"[..])
+    );
+    assert_eq!(
+        s.secret_names()?,
+        vec![
+            ("ntfy_token".to_owned(), now),
+            ("wigle_token".to_owned(), now)
+        ]
+    );
+    // A sealed value moved to another name does not open.
+    s.write(|t| {
+        t.execute("UPDATE secrets SET sealed = (SELECT sealed FROM secrets WHERE name = 'ntfy_token') WHERE name = 'wigle_token'", [])?;
+        Ok(())
+    })?;
+    assert!(matches!(s.secret("wigle_token"), Err(Error::Seal)));
+    s.delete_secret("wigle_token")?;
+    assert_eq!(s.secret_names()?.len(), 1);
+
+    assert_eq!(s.settings()?, Settings::default());
+    let mine = Settings {
+        prune_days: 9,
+        watch_names: vec!["Flipper*".into()],
+        ..Settings::default()
+    };
+    s.update_settings(&mine)?;
+    assert_eq!(s.settings()?, mine);
+    s.set_setting("mesh_favorites", &vec![1, 2])?;
+    assert_eq!(s.setting::<Vec<i32>>("mesh_favorites")?, Some(vec![1, 2]));
+    assert!(matches!(
+        s.setting::<String>("mesh_favorites"),
+        Err(Error::Corrupt(_))
+    ));
+    s.delete_setting("mesh_favorites")?;
+    assert_eq!(s.setting::<Vec<i32>>("mesh_favorites")?, None);
+
+    let top = s.create_group("Cars", "", "", None)?;
+    assert_eq!((top.color.as_str(), top.icon.as_str()), ("#3b82f6", "📁"));
+    let sub = s.create_group("Mine", "#ff0000", "🚗", Some(top.id))?;
+    assert!(matches!(
+        s.create_group("Cars", "", "", None),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.create_group("Deep", "", "", Some(sub.id)),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.create_group("Lost", "", "", Some(999)),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.update_group(&DeviceGroup {
+            parent_id: Some(top.id),
+            ..top.clone()
+        }),
+        Err(Error::Invalid(_))
+    ));
+    let other = s.create_group("Other", "", "", None)?;
+    assert!(matches!(
+        s.update_group(&DeviceGroup {
+            parent_id: Some(other.id),
+            ..top.clone()
+        }),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.update_group(&DeviceGroup {
+            name: "Other".into(),
+            ..top.clone()
+        }),
+        Err(Error::Invalid(_))
+    ));
+    s.delete_group(top.id)?;
+    assert_eq!(
+        s.group(sub.id)?.and_then(|g| g.parent_id),
+        None,
+        "subcategory promoted"
+    );
+    assert_eq!(s.group(top.id)?, None);
     Ok(())
 }

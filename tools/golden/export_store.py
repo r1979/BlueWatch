@@ -13,6 +13,7 @@ Run through run_sandboxed.sh: no network, `python -I`.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import os
 import random
@@ -643,6 +644,53 @@ async def run_stats_scenario(db, n: int, pool: dict, rng: random.Random) -> dict
     return {"scenario": n, "setup": setup, "checks": checks}
 
 
+GROUP_SCENARIOS = 60
+
+
+async def run_group_scenario(db, n: int, rng: random.Random) -> dict:
+    """Group create, update (re-parent) and delete, with devices filed in them.
+
+    Only one level of nesting is drawn: 2.1 does not check it, the port refuses deeper
+    trees (plan §11 D12).
+    """
+    macs = [random_mac(rng, False) for _ in range(4)]
+    for i, m in enumerate(macs):
+        Clock.now = datetime.fromtimestamp((START_MS + i * 1000) / 1000)
+        await db.upsert_device(m)
+    steps = []
+    for _ in range(rng.randrange(5, 20)):
+        groups = await db.get_groups()
+        tops = [g.id for g in groups if g.parent_id is None]
+        parents_with_children = {g.parent_id for g in groups if g.parent_id is not None}
+        op = rng.choice(["create", "create", "update", "delete", "file"]) if groups else "create"
+        step = {"op": op}
+        if op == "create":
+            step["name"] = f"g{rng.randrange(1000)}"
+            if step["name"] in {g.name for g in groups}:
+                continue
+            step["color"] = rng.choice(["#3b82f6", "#ff0000"])
+            step["icon"] = rng.choice(["📁", "🚗"])
+            step["parent_id"] = rng.choice(tops) if tops and rng.random() < 0.4 else None
+            await db.create_group(step["name"], step["color"], step["icon"], step["parent_id"])
+        elif op == "update":
+            g = rng.choice(groups)
+            options = [None] + ([] if g.id in parents_with_children else [t for t in tops if t != g.id])
+            step.update({"id": g.id, "name": g.name + "x", "color": "#00ff00", "icon": g.icon,
+                         "parent_id": rng.choice(options)})
+            await db.update_group(g.id, step["name"], step["color"], step["icon"], step["parent_id"])
+        elif op == "delete":
+            step["id"] = rng.choice(groups).id
+            await db.delete_group(step["id"])
+        else:
+            step["address"] = rng.choice(macs)
+            step["id"] = rng.choice(groups).id
+            await db.set_device_group(step["address"], step["id"])
+        step["groups"] = [[g.id, g.name, g.color, g.icon, g.parent_id] for g in await db.get_groups()]
+        step["filed"] = [[m, (await db.get_device(m)).group_id] for m in macs]
+        steps.append(step)
+    return {"scenario": n, "addresses": macs, "steps": steps}
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -693,6 +741,19 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_stats_scenario(db, n, pool, rng), sort_keys=True))
     (OUT / "store_stats.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 5)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        db.DB_PATH = Path(tmp) / "defaults.db"
+        await db.init_db()
+        defaults = dataclasses.asdict(await db.get_settings())
+        lines.append(json.dumps({"settings_defaults": defaults}, sort_keys=True, ensure_ascii=False))
+        for n in range(GROUP_SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"c{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_group_scenario(db, n, rng), sort_keys=True, ensure_ascii=False))
+    (OUT / "store_config.jsonl").write_text("\n".join(lines) + "\n")
 
 
 asyncio.run(main())

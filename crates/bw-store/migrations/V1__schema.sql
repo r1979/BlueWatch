@@ -5,7 +5,8 @@
 -- Devices -------------------------------------------------------------------------------------
 
 CREATE TABLE device_groups (
-    id         INTEGER PRIMARY KEY,
+    -- AUTOINCREMENT: a deleted group's id is never handed to a new one (saved filters).
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT    NOT NULL UNIQUE,
     color      TEXT    NOT NULL DEFAULT '#3b82f6',
     icon       TEXT    NOT NULL DEFAULT '📁',

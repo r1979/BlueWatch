@@ -19,6 +19,7 @@ use r2d2 as _;
 use r2d2_sqlite as _;
 use refinery as _;
 use rusqlite as _;
+use serde as _;
 use sha2 as _;
 use thiserror as _;
 use zeroize as _;
