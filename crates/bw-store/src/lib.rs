@@ -13,6 +13,7 @@ mod irk;
 mod key;
 mod secret;
 mod sightings;
+mod stats;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,6 +32,7 @@ pub use devices::Observation;
 pub use irk::IrkEntry;
 pub use key::{DbKey, KEY_LEN, KeyProvider, KeyfileProvider};
 pub use secret::SecretBox;
+pub use stats::{DashboardStats, FilterCounts, GlobalStats, LiveStats, MostSeen};
 
 mod embedded {
     refinery::embed_migrations!("migrations");

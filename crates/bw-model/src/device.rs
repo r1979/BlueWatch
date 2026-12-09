@@ -301,6 +301,10 @@ pub struct SightingBucket {
     pub count: u64,
     /// Mean RSSI of those with one, rounded half to even.
     pub avg_rssi: Option<i64>,
+    /// Weakest RSSI.
+    pub min_rssi: Option<i64>,
+    /// Strongest RSSI.
+    pub max_rssi: Option<i64>,
 }
 
 #[cfg(test)]

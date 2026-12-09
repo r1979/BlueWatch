@@ -571,6 +571,78 @@ async def run_list_scenario(db, n: int, pool: dict, rng: random.Random) -> dict:
             "lists": lists, "searches": searches, "priority": priority}
 
 
+STATS_SCENARIOS = 50
+
+
+async def run_stats_scenario(db, n: int, pool: dict, rng: random.Random) -> dict:
+    """Devices heard over two weeks, then every statistic at a few moments."""
+    t = START_MS + n * 86_400_000 + rng.randrange(86_400_000)
+    macs = [random_mac(rng, rng.random() < 0.4) for _ in range(rng.randrange(5, 25))]
+    setup = []
+    for _ in range(rng.randrange(30, 120)):
+        t += rng.choice([1_000, 60_000, 600_000, 3_600_000, 4 * 3_600_000, 20 * 3_600_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        if rng.random() < 0.15:
+            macs.append(random_mac(rng, rng.random() < 0.4))
+        mac = rng.choice(macs)
+        obs = {
+            "address": mac,
+            "name": rng.choice(pool["names"]) if rng.random() < 0.4 else None,
+            "rssi": rng.randrange(-100, -30) if rng.random() < 0.85 else None,
+            "manufacturer_data": rng.choice(pool["mfg"]) if rng.random() < 0.4 else [],
+        }
+        await db.upsert_device(mac, friendly_name=obs["name"], rssi=obs["rssi"],
+                               manufacturer_data={k: bytes.fromhex(v) for k, v in obs["manufacturer_data"]} or None)
+        setup.append({"t": t, "op": "upsert", **obs})
+        r = rng.random()
+        if r < 0.05:
+            await db.set_watched(mac, True)
+            setup.append({"op": "watched", "address": mac})
+        elif r < 0.1:
+            await db.set_ignored(mac, True)
+            setup.append({"op": "ignored", "address": mac})
+        elif r < 0.15:
+            ty = rng.choice(["phone", "laptop", "speaker", "smart", "unknown"])
+            await db.set_device_type(mac, ty)
+            setup.append({"op": "type", "address": mac, "value": ty})
+        elif r < 0.18 and len(macs) > 1:
+            group = rng.sample(macs, 2)
+            await db.merge_devices_into_identity(group, "Merged")
+            setup.append({"op": "merge", "addresses": group})
+    checks = []
+    for _ in range(3):
+        q = t + rng.choice([500, 1_800_500, 7_200_500])
+        Clock.now = datetime.fromtimestamp(q / 1000)
+        window = rng.choice([60, 900, 86_400])
+        limit = rng.choice([1, 5])
+        days = rng.choice([1, 7, 14])
+        top = sorted(set(macs))[:4]
+        usual = rng.choice([3, 7])
+        ring = await db.get_day_ring(top, usual_days=usual, now=Clock.now)
+        target = rng.choice(macs)
+        profile_days = rng.choice([3, 30])
+        profile = await db.get_device_day_profile(target, days=profile_days, now=Clock.now)
+        checks.append({
+            "t": q,
+            "dashboard": [await db._compute_dashboard_stats(True), await db._compute_dashboard_stats(False)],
+            "global": [await db.get_global_stats(True), await db.get_global_stats(False)],
+            "window": window, "limit": limit,
+            "live": await db.get_live_stats(window, limit),
+            "profile_days": days,
+            "hourly_profile": await db.get_hourly_profile(days),
+            "ring_addresses": top,
+            "ring_usual_days": usual,
+            "ring": {"hours": [{k: h[k] for k in ("h", "today", "usual", "new")} for h in ring["hours"]],
+                     "presence": ring["presence"]},
+            "day_profile_address": target,
+            "day_profile_days": profile_days,
+            "day_profile": {"first_day": profile["first_day"], "addresses": profile["addresses"],
+                            "hours": [{k: h[k] for k in ("present", "rssi", "lo", "hi", "sightings")}
+                                      for h in profile["hours"]]},
+        })
+    return {"scenario": n, "setup": setup, "checks": checks}
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -612,6 +684,15 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_list_scenario(db, n, pool, rng), sort_keys=True))
     (OUT / "store_lists.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 4)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in range(STATS_SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"t{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_stats_scenario(db, n, pool, rng), sort_keys=True))
+    (OUT / "store_stats.jsonl").write_text("\n".join(lines) + "\n")
 
 
 asyncio.run(main())

@@ -24,6 +24,65 @@ fn count(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
 }
 
+/// Bucket bounds must be strictly ascending.
+pub(crate) fn check_bounds(bounds: &[UtcMs]) -> Result<()> {
+    if bounds.windows(2).any(|w| matches!(w, [a, b] if a >= b)) {
+        return Err(Error::Invalid("bucket bounds not strictly ascending"));
+    }
+    Ok(())
+}
+
+/// The bucket of `at`, if inside the bounds.
+pub(crate) fn bucket_of(bounds: &[UtcMs], at: UtcMs) -> Option<usize> {
+    let i = bounds.partition_point(|b| *b <= at);
+    (i > 0 && i < bounds.len()).then(|| i - 1)
+}
+
+#[derive(Default, Clone, Copy)]
+struct Acc {
+    count: u64,
+    sum: i64,
+    with_rssi: i64,
+    min: Option<i64>,
+    max: Option<i64>,
+}
+
+fn bucket_sightings(c: &Connection, ids: &[i64], bounds: &[UtcMs]) -> Result<Vec<SightingBucket>> {
+    let (Some(first), Some(last)) = (bounds.first(), bounds.last()) else {
+        return Ok(Vec::new());
+    };
+    let mut acc = vec![Acc::default(); bounds.len().saturating_sub(1)];
+    let mut st = c.prepare_cached(
+        "SELECT at_ms, rssi FROM sightings WHERE device_id = ?1 AND at_ms >= ?2 AND at_ms < ?3",
+    )?;
+    for id in ids {
+        let mut rows = st.query(params![id, first.as_millis(), last.as_millis()])?;
+        while let Some(r) = rows.next()? {
+            let Some(slot) =
+                bucket_of(bounds, UtcMs::from_millis(r.get(0)?)).and_then(|i| acc.get_mut(i))
+            else {
+                continue;
+            };
+            slot.count = slot.count.saturating_add(1);
+            if let Some(rssi) = r.get::<_, Option<i64>>(1)? {
+                slot.sum = slot.sum.saturating_add(rssi);
+                slot.with_rssi = slot.with_rssi.saturating_add(1);
+                slot.min = Some(slot.min.map_or(rssi, |m| m.min(rssi)));
+                slot.max = Some(slot.max.map_or(rssi, |m| m.max(rssi)));
+            }
+        }
+    }
+    Ok(acc
+        .into_iter()
+        .map(|a| SightingBucket {
+            count: a.count,
+            avg_rssi: mean(a.sum, a.with_rssi),
+            min_rssi: a.min,
+            max_rssi: a.max,
+        })
+        .collect())
+}
+
 /// Mean rounded half to even, as Python's `round` does.
 fn mean(sum: i64, n: i64) -> Option<i64> {
     if n == 0 {
@@ -89,40 +148,32 @@ impl Store {
     /// # Errors
     /// [`Error::Invalid`] for bounds not strictly ascending; [`Error::Sql`].
     pub fn sighting_buckets(&self, address: &str, bounds: &[UtcMs]) -> Result<Vec<SightingBucket>> {
-        if bounds.windows(2).any(|w| matches!(w, [a, b] if a >= b)) {
-            return Err(Error::Invalid("bucket bounds not strictly ascending"));
-        }
-        let (Some(first), Some(last)) = (bounds.first(), bounds.last()) else {
-            return Ok(Vec::new());
-        };
-        let n = bounds.len().saturating_sub(1);
-        let mut sums = vec![(0_u64, 0_i64, 0_i64); n];
+        check_bounds(bounds)?;
         self.read(|c| {
-            let Some(id) = device_id(c, address)? else { return Ok(()) };
+            let ids: Vec<i64> = device_id(c, address)?.into_iter().collect();
+            bucket_sightings(c, &ids, bounds)
+        })
+    }
+
+    /// [`Store::sighting_buckets`] across every address of the device's identity (the
+    /// address alone without one).
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for bounds not strictly ascending; [`Error::Sql`].
+    pub fn identity_sighting_buckets(
+        &self,
+        address: &str,
+        bounds: &[UtcMs],
+    ) -> Result<Vec<SightingBucket>> {
+        check_bounds(bounds)?;
+        self.read(|c| {
             let mut st = c.prepare_cached(
-                "SELECT at_ms, rssi FROM sightings WHERE device_id = ?1 AND at_ms >= ?2 AND at_ms < ?3",
+                "SELECT d2.id FROM devices d JOIN devices d2 ON d2.id = d.id \
+                 OR (d.identity_id IS NOT NULL AND d2.identity_id = d.identity_id) WHERE d.address = ?1",
             )?;
-            let mut rows = st.query(params![id, first.as_millis(), last.as_millis()])?;
-            while let Some(r) = rows.next()? {
-                let at = UtcMs::from_millis(r.get(0)?);
-                let i = bounds.partition_point(|b| *b <= at).saturating_sub(1);
-                if let Some(slot) = sums.get_mut(i) {
-                    slot.0 = slot.0.saturating_add(1);
-                    if let Some(rssi) = r.get::<_, Option<i64>>(1)? {
-                        slot.1 = slot.1.saturating_add(rssi);
-                        slot.2 = slot.2.saturating_add(1);
-                    }
-                }
-            }
-            Ok(())
-        })?;
-        Ok(sums
-            .into_iter()
-            .map(|(count, sum, n)| SightingBucket {
-                count,
-                avg_rssi: mean(sum, n),
-            })
-            .collect())
+            let ids: Vec<i64> = st.query_map([address], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            bucket_sightings(c, &ids, bounds)
+        })
     }
 
     /// Every sighting of the given addresses (after `since`, when set), by address then

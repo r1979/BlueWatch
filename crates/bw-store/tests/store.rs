@@ -303,3 +303,55 @@ fn device_search_takes_wildcards_literally_and_pages_clamp() -> Result<()> {
     assert_eq!((rows.len(), total), (0, 2));
     Ok(())
 }
+
+#[test]
+fn stats_buckets_check_bounds() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("s.db"), &key(9), Options::default())?;
+    let a = "00:11:22:33:44:99";
+    s.upsert_device(
+        Observation {
+            address: a.into(),
+            ..Observation::default()
+        },
+        UtcMs::from_millis(3_600_000),
+    )?;
+    let b = |v: &[i64]| {
+        v.iter()
+            .copied()
+            .map(UtcMs::from_millis)
+            .collect::<Vec<_>>()
+    };
+    assert!(matches!(
+        s.presence_buckets(&b(&[2, 1])),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.first_seen_buckets(&b(&[1, 1])),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.presence_by_address(&[a], &b(&[3, 0])),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.identity_sighting_buckets(a, &b(&[3, 0])),
+        Err(Error::Invalid(_))
+    ));
+    assert!(s.presence_buckets(&[])?.is_empty());
+    assert_eq!(
+        s.presence_by_address(&[a], &[])?,
+        vec![(a.to_owned(), Vec::new())]
+    );
+    let bounds = b(&[0, 3_600_000, 7_200_000]);
+    assert_eq!(s.presence_buckets(&bounds)?, [0, 1]);
+    assert_eq!(s.first_seen_buckets(&bounds)?, [0, 1]);
+    assert_eq!(
+        s.presence_by_address(&[a, "nobody"], &bounds)?
+            .iter()
+            .map(|(_, p)| p.clone())
+            .collect::<Vec<_>>(),
+        [vec![false, true], vec![false, false]]
+    );
+    Ok(())
+}
