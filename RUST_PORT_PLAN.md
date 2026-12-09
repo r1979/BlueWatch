@@ -649,7 +649,7 @@ Python is not patched. Parity tests exclude these explicitly.
 - `cargo nextest` (unit, bounded property, integration) + doctests
 - Fuzz smoke 30 s per touched decoder or parser (including TSA/CMS and Rekor responses)
 - `wasm-bindgen-test`; Playwright Chromium smoke
-- Coverage may not drop; floor 80 % on `bw-decode`, `bw-store`, `bw-ui-core`, `bw-anchor`, `bw-evidence`
+- Coverage may not drop; floor 80 % on `bw-model` (ADR-027), `bw-decode`, `bw-store`, `bw-ui-core`, `bw-anchor`, `bw-evidence`
 - Per-route size budgets, OpenAPI diff, migration tests
 
 ### 12.2 Nightly — non-blocking, triaged within 48 h

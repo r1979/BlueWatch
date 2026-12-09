@@ -1,10 +1,11 @@
-# Per-crate line-coverage floors (percent), from RUST_PORT_PLAN.md §12.1.
+# Per-crate line-coverage floors (percent), from RUST_PORT_PLAN.md §12.1 and ADR-027.
 # Enforced by tools/rust/check_coverage.py from `just coverage`. Floors only go up; lowering
 # one, or adding or removing a crate, is a policy change and needs an ADR (AGENTS.md B§8.8).
 # A crate with no measured lines yet is reported and skipped; its floor applies from the
 # first line of code.
 
 [floors]
+bw-model = 80
 bw-decode = 80
 bw-store = 80
 bw-ui-core = 80
