@@ -4,4 +4,4 @@
 
 mod time;
 
-pub use time::{DurationMs, UtcMs};
+pub use time::{DurationMs, OutOfRange, UtcMs};

@@ -7,12 +7,37 @@ use serde::{Deserialize, Serialize};
 /// Milliseconds since the Unix epoch, UTC.
 ///
 /// The only wall-clock time type in the backend. Local time exists only in the UI.
-/// Serializes as a bare integer of milliseconds.
+/// Always within [`UtcMs::MIN`] ..= [`UtcMs::MAX`] (ADR-028). Serializes as a bare integer of
+/// milliseconds; deserializing an integer outside that range fails.
 #[derive(
     Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default, Serialize, Deserialize,
 )]
-#[serde(transparent)]
+#[serde(try_from = "i64", into = "i64")]
 pub struct UtcMs(i64);
+
+/// A millisecond count outside the range a [`UtcMs`] may hold.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OutOfRange(i64);
+
+impl OutOfRange {
+    /// The rejected millisecond count.
+    #[must_use]
+    pub const fn millis(self) -> i64 {
+        self.0
+    }
+}
+
+impl fmt::Display for OutOfRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} ms is outside 1970-01-01T00:00:00Z ..= 9999-12-31T23:59:59.999Z",
+            self.0
+        )
+    }
+}
+
+impl core::error::Error for OutOfRange {}
 
 /// A signed span of time in milliseconds.
 ///
@@ -41,13 +66,24 @@ impl DurationMs {
 }
 
 impl UtcMs {
-    /// The Unix epoch.
+    /// The Unix epoch, `1970-01-01T00:00:00.000Z`; also the smallest valid instant.
     pub const EPOCH: Self = Self(0);
 
-    /// Wraps a millisecond count since the Unix epoch.
+    /// The smallest valid instant, `1970-01-01T00:00:00.000Z`.
+    pub const MIN: Self = Self::EPOCH;
+
+    /// The largest valid instant, `9999-12-31T23:59:59.999Z`.
+    pub const MAX: Self = Self(253_402_300_799_999);
+
+    /// Wraps a millisecond count since the Unix epoch, or `None` if it is outside
+    /// [`UtcMs::MIN`] ..= [`UtcMs::MAX`].
     #[must_use]
-    pub const fn from_millis(ms: i64) -> Self {
-        Self(ms)
+    pub const fn from_millis(ms: i64) -> Option<Self> {
+        if ms >= Self::MIN.0 && ms <= Self::MAX.0 {
+            Some(Self(ms))
+        } else {
+            None
+        }
     }
 
     /// Milliseconds since the Unix epoch.
@@ -56,11 +92,11 @@ impl UtcMs {
         self.0
     }
 
-    /// Adds a signed span, or `None` on overflow.
+    /// Adds a signed span, or `None` if the result leaves the valid range.
     #[must_use]
     pub const fn checked_add(self, d: DurationMs) -> Option<Self> {
         match self.0.checked_add(d.0) {
-            Some(v) => Some(Self(v)),
+            Some(v) => Self::from_millis(v),
             None => None,
         }
     }
@@ -75,7 +111,21 @@ impl UtcMs {
     }
 }
 
-/// Human-readable form for debugging and logs, e.g. `-5ms`. Not a wire format: the wire
+impl TryFrom<i64> for UtcMs {
+    type Error = OutOfRange;
+
+    fn try_from(ms: i64) -> Result<Self, OutOfRange> {
+        Self::from_millis(ms).ok_or(OutOfRange(ms))
+    }
+}
+
+impl From<UtcMs> for i64 {
+    fn from(t: UtcMs) -> Self {
+        t.0
+    }
+}
+
+/// Human-readable form for debugging and logs, e.g. `5ms`. Not a wire format: the wire
 /// form is the serde integer.
 impl fmt::Display for UtcMs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -92,66 +142,99 @@ impl fmt::Display for DurationMs {
 
 #[cfg(test)]
 mod tests {
-    use super::{DurationMs, UtcMs};
+    use super::{DurationMs, OutOfRange, UtcMs};
     use proptest::prelude::*;
+
+    const MAX_MS: i64 = 253_402_300_799_999;
+
+    fn t(ms: i64) -> UtcMs {
+        UtcMs::from_millis(ms).unwrap()
+    }
 
     #[test]
     fn epoch_is_zero() {
         assert_eq!(UtcMs::EPOCH.as_millis(), 0);
         assert_eq!(UtcMs::default(), UtcMs::EPOCH);
+        assert_eq!(UtcMs::MIN, UtcMs::EPOCH);
         assert_eq!(DurationMs::default(), DurationMs::ZERO);
     }
 
     #[test]
+    fn range_bounds_are_inclusive() {
+        assert_eq!(UtcMs::from_millis(0), Some(UtcMs::MIN));
+        assert_eq!(UtcMs::from_millis(MAX_MS), Some(UtcMs::MAX));
+        assert_eq!(UtcMs::from_millis(-1), None);
+        assert_eq!(UtcMs::from_millis(MAX_MS + 1), None);
+        assert_eq!(UtcMs::try_from(-1), Err(OutOfRange(-1)));
+        assert_eq!(
+            UtcMs::try_from(i64::MAX).map_err(OutOfRange::millis),
+            Err(i64::MAX)
+        );
+    }
+
+    #[test]
     fn displays_as_millis() {
-        assert_eq!(UtcMs::from_millis(-5).to_string(), "-5ms");
-        assert_eq!(DurationMs::from_millis(5).to_string(), "5ms");
+        assert_eq!(t(5).to_string(), "5ms");
+        assert_eq!(DurationMs::from_millis(-5).to_string(), "-5ms");
     }
 
     #[test]
     fn serializes_as_bare_integer() {
-        assert_eq!(
-            serde_json::to_string(&UtcMs::from_millis(42)).unwrap(),
-            "42"
-        );
+        assert_eq!(serde_json::to_string(&t(42)).unwrap(), "42");
         assert_eq!(
             serde_json::to_string(&DurationMs::from_millis(-7)).unwrap(),
             "-7"
         );
-        assert_eq!(
-            serde_json::from_str::<UtcMs>("42").unwrap(),
-            UtcMs::from_millis(42)
-        );
+        assert_eq!(serde_json::from_str::<UtcMs>("42").unwrap(), t(42));
         assert!(serde_json::from_str::<UtcMs>("\"42\"").is_err());
     }
 
     #[test]
-    fn overflow_is_reported_not_wrapped() {
+    fn deserialization_rejects_out_of_range() {
+        assert!(serde_json::from_str::<UtcMs>("-1").is_err());
+        assert!(serde_json::from_str::<UtcMs>("253402300800000").is_err());
         assert_eq!(
-            UtcMs::from_millis(i64::MAX).checked_add(DurationMs::from_millis(1)),
-            None
+            serde_json::from_str::<UtcMs>("253402300799999").unwrap(),
+            UtcMs::MAX
         );
+    }
+
+    #[test]
+    fn leaving_the_range_is_reported_not_wrapped() {
+        assert_eq!(UtcMs::MAX.checked_add(DurationMs::from_millis(1)), None);
+        assert_eq!(UtcMs::MIN.checked_add(DurationMs::from_millis(-1)), None);
         assert_eq!(
-            UtcMs::from_millis(i64::MIN).checked_duration_since(UtcMs::from_millis(1)),
+            UtcMs::MAX.checked_add(DurationMs::from_millis(i64::MAX)),
             None
         );
     }
 
     proptest! {
         #[test]
-        fn add_then_diff_round_trips(base in -1_i64 << 52..1_i64 << 52, delta in -1_i64 << 40..1_i64 << 40) {
-            let t = UtcMs::from_millis(base);
+        fn add_then_diff_round_trips(base in 1_i64 << 41..1_i64 << 47, delta in -1_i64 << 40..1_i64 << 40) {
+            let start = t(base);
             let d = DurationMs::from_millis(delta);
-            let later = t.checked_add(d);
+            let later = start.checked_add(d);
             prop_assert!(later.is_some());
             if let Some(later) = later {
-                prop_assert_eq!(later.checked_duration_since(t), Some(d));
+                prop_assert_eq!(later.checked_duration_since(start), Some(d));
             }
         }
 
         #[test]
-        fn ordering_matches_millis(a: i64, b: i64) {
-            prop_assert_eq!(UtcMs::from_millis(a).cmp(&UtcMs::from_millis(b)), a.cmp(&b));
+        fn only_in_range_values_construct(ms: i64) {
+            prop_assert_eq!(UtcMs::from_millis(ms).is_some(), (0..=MAX_MS).contains(&ms));
+        }
+
+        #[test]
+        fn ordering_matches_millis(a in 0..=MAX_MS, b in 0..=MAX_MS) {
+            prop_assert_eq!(t(a).cmp(&t(b)), a.cmp(&b));
+        }
+
+        #[test]
+        fn json_round_trips(ms in 0..=MAX_MS) {
+            let json = serde_json::to_string(&t(ms)).unwrap();
+            prop_assert_eq!(serde_json::from_str::<UtcMs>(&json).unwrap(), t(ms));
         }
     }
 }

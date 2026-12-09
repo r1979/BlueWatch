@@ -31,5 +31,6 @@ Every architectural choice is recorded here (plan §2.2). Changing a choice mean
 | [025](025.md) | Fuzzing: cargo-fuzz on a pinned nightly, outside the workspace | accepted |
 | [026](026.md) | Only bluewatch-hci links bw-hci | accepted |
 | [027](027.md) | Coverage floor for bw-model | accepted |
+| [028](028.md) | Valid range of UtcMs | accepted |
 
 D4 (nightly tooling depth: loom, mutation testing, iai, ZAP) is still open and has no ADR yet.
