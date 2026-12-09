@@ -2,3 +2,4 @@
 //!
 //! See `RUST_PORT_PLAN.md` §3 for this crate's role.
 #![deny(clippy::undocumented_unsafe_blocks, unsafe_op_in_unsafe_fn)]
+#![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]

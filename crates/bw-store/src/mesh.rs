@@ -39,10 +39,6 @@ fn network(s: &str) -> Result<MeshNetwork> {
     MeshNetwork::parse(s).ok_or_else(|| Error::Corrupt(format!("mesh network {s:?}")))
 }
 
-fn ms(v: Option<i64>) -> Option<UtcMs> {
-    v.map(UtcMs::from_millis)
-}
-
 fn count(v: i64) -> u64 {
     v.unsigned_abs()
 }
@@ -62,7 +58,7 @@ fn message_from_row(r: &Row<'_>) -> Result<StoredMeshMessage> {
     let net: String = r.get(2)?;
     Ok(StoredMeshMessage {
         id: r.get(0)?,
-        received: UtcMs::from_millis(r.get(1)?),
+        received: crate::utc(r.get(1)?)?,
         message: MeshMessage {
             network: network(&net)?,
             channel: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
@@ -107,8 +103,8 @@ fn node_from_row(r: &Row<'_>) -> Result<MeshNodeRecord> {
         lat: r.get(6)?,
         lon: r.get(7)?,
         public_key: r.get(8)?,
-        first_seen: ms(r.get(9)?),
-        last_seen: ms(r.get(10)?),
+        first_seen: crate::utc_opt(r.get(9)?)?,
+        last_seen: crate::utc_opt(r.get(10)?)?,
         packets: count(r.get(11)?),
         rssi: r.get(12)?,
         best_rssi: r.get(13)?,
@@ -116,7 +112,7 @@ fn node_from_row(r: &Row<'_>) -> Result<MeshNodeRecord> {
         hops: r.get(15)?,
         min_hops: r.get(16)?,
         telemetry: telemetry_from_row(r, 17)?,
-        telemetry_at: ms(r.get(24)?),
+        telemetry_at: crate::utc_opt(r.get(24)?)?,
     })
 }
 
@@ -203,7 +199,7 @@ fn traffic_since(c: &Connection, since: UtcMs) -> Result<Vec<MeshTraffic>> {
         let net: String = r.get(0)?;
         out.push(MeshTraffic {
             network: network(&net)?,
-            at: UtcMs::from_millis(r.get(1)?),
+            at: crate::utc(r.get(1)?)?,
             packets: count(r.get(2)?),
             rssi_sum: r.get(3)?,
             rssi_n: count(r.get(4)?),
@@ -228,7 +224,7 @@ fn hits_since(c: &Connection, since: UtcMs, until: Option<UtcMs>) -> Result<Vec<
         out.push(MeshHit {
             network: network(&net)?,
             node: r.get(1)?,
-            at: UtcMs::from_millis(r.get(2)?),
+            at: crate::utc(r.get(2)?)?,
         });
     }
     Ok(out)
@@ -454,7 +450,7 @@ impl Store {
                     a: r.get(1)?,
                     b: r.get(2)?,
                     packets: count(r.get(3)?),
-                    last_seen: UtcMs::from_millis(r.get(4)?),
+                    last_seen: crate::utc(r.get(4)?)?,
                     snr: r.get(5)?,
                 });
             }
@@ -510,7 +506,7 @@ impl Store {
                 out.push(MeshTelemetryReading {
                     network: network(&net)?,
                     node: r.get(1)?,
-                    at: UtcMs::from_millis(r.get(2)?),
+                    at: crate::utc(r.get(2)?)?,
                     telemetry: telemetry_from_row(r, 3)?,
                 });
             }
@@ -553,7 +549,7 @@ impl Store {
                 out.push(MeshPosition {
                     network: network(&net)?,
                     node: r.get(1)?,
-                    at: UtcMs::from_millis(r.get(2)?),
+                    at: crate::utc(r.get(2)?)?,
                     lat: r.get(3)?,
                     lon: r.get(4)?,
                 });

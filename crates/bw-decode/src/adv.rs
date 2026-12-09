@@ -1,194 +1,293 @@
-//! Open advertisement formats that describe a device's live state: BTHome, Matter,
-//! HomeKit, Apple Find My, Google Find Hub, Samsung SmartTag, Amazon Sidewalk, Exposure
-//! Notification and Microsoft Nearby Sharing. Maker-specific sensor formats are in
-//! the private `sensor` module (also run by [`decode_adv_state`]).
+//! Live-state decoders for open advertisement formats: `BTHome` v2, Matter, Apple `HomeKit`
+//! and Find My, Google Find Hub, Samsung `SmartTag`, Amazon Sidewalk, Exposure Notification and
+//! Microsoft Nearby Sharing, plus the sensor formats in [`crate::sensor`].
 //!
-//! Port of Python 2.1 `advdecode.py`; parity is checked against
-//! `tests/golden/advdecode.jsonl`. Nothing is decrypted: rotating identifiers, hashes and
-//! encrypted bytes are left out on purpose. Layouts follow the published specs (BTHome v2,
-//! Matter Core 5.4.2.5, HAP, DULT/Find Hub, MS-CDP).
+//! Port of 2.1 `advdecode.py` (parity: `tests/golden/advdecode.jsonl`). Nothing here is
+//! checked or decrypted: rotating identifiers, hashes and encrypted bytes are left out.
 
-use crate::bytes::{arr, hex_upper, le_int_f64, le_u16, u8_at};
+use crate::py::{int_le, short_uuid, u16le};
 use crate::sensor;
-use bw_model::AdvBlock;
+use serde::Serialize;
+use std::collections::BTreeMap;
 
-/// Bluetooth SIG company identifiers used here.
-pub const COMPANY_ID_APPLE: u16 = 0x004C;
-/// Microsoft.
-pub const COMPANY_ID_MICROSOFT: u16 = 0x0006;
-/// Amazon.
-pub const COMPANY_ID_AMAZON: u16 = 0x0171;
+const COMPANY_ID_APPLE: u16 = 0x004C;
+const COMPANY_ID_MICROSOFT: u16 = 0x0006;
+const COMPANY_ID_AMAZON: u16 = 0x0171;
 
-/// The parts of one advertisement the decoders read.
+/// One advertisement, as the BLE stack reports it. Lists are in the order received.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Advert<'a> {
-    /// Manufacturer data by company id, in the order received.
-    pub manufacturer_data: &'a [(u16, Vec<u8>)],
-    /// Service data by UUID string (16-bit or 128-bit form), in the order received.
-    pub service_data: &'a [(String, Vec<u8>)],
-    /// Advertised service UUIDs.
-    pub service_uuids: &'a [String],
-    /// Local name, if any.
+    /// Manufacturer-specific data by company identifier.
+    pub manufacturer_data: &'a [(u16, &'a [u8])],
+    /// Service data by service UUID text (any of the forms 2.1 accepted, see `short_uuid`).
+    pub service_data: &'a [(&'a str, &'a [u8])],
+    /// Advertised service UUIDs, as text.
+    pub service_uuids: &'a [&'a str],
+    /// Local name, if any. An empty name counts as none, as in 2.1.
     pub name: Option<&'a str>,
 }
 
 impl<'a> Advert<'a> {
-    /// Manufacturer data for `company`, if present (possibly empty).
-    #[must_use]
-    pub fn manufacturer(&self, company: u16) -> Option<&'a [u8]> {
+    /// The first manufacturer data under `company`.
+    pub(crate) fn mfg(&self, company: u16) -> Option<&'a [u8]> {
         self.manufacturer_data
             .iter()
             .find(|(id, _)| *id == company)
-            .map(|(_, v)| v.as_slice())
+            .map(|(_, data)| *data)
     }
 
-    /// Service data for a 16-bit UUID, if present (possibly empty).
-    #[must_use]
-    pub fn service(&self, uuid16: u16) -> Option<&'a [u8]> {
+    /// The first service data whose key names the 16-bit UUID `uuid16`.
+    pub(crate) fn service(&self, uuid16: u16) -> Option<&'a [u8]> {
         self.service_data
             .iter()
-            .find(|(key, _)| short_uuid(key) == Some(uuid16))
-            .map(|(_, v)| v.as_slice())
+            .find(|(key, _)| short_uuid(key) == Some(u32::from(uuid16)))
+            .map(|(_, data)| *data)
     }
 
-    /// Whether a 16-bit service UUID is advertised.
-    #[must_use]
-    pub fn has_service_uuid(&self, uuid16: u16) -> bool {
+    fn has_service_uuid(&self, uuid16: u16) -> bool {
         self.service_uuids
             .iter()
-            .any(|u| short_uuid(u) == Some(uuid16))
+            .any(|u| short_uuid(u) == Some(u32::from(uuid16)))
+    }
+
+    /// The name, treating an empty one as none.
+    pub(crate) fn name(&self) -> Option<&'a str> {
+        self.name.filter(|n| !n.is_empty())
     }
 }
 
-/// The 16-bit UUID in a `xxxx`, `0000xxxx` or `0000xxxx-0000-1000-8000-00805f9b34fb` string.
-#[must_use]
-pub fn short_uuid(key: &str) -> Option<u16> {
-    let h: String = key
-        .chars()
-        .filter(|c| *c != '-')
-        .collect::<String>()
-        .to_lowercase();
-    let digits = match h.len() {
-        4 => h.as_str(),
-        8 if h.starts_with("0000") => h.get(4..8)?,
-        32 if h.starts_with("0000") && h.ends_with("00001000800000805f9b34fb") => h.get(4..8)?,
-        _ => return None,
-    };
-    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    u16::from_str_radix(digits, 16).ok()
+/// Which decoder produced a [`Block`]; serialized as 2.1's `kind` id.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockKind {
+    /// `BTHome` v2 sensor.
+    Bthome,
+    /// Matter commissioning or ranging.
+    Matter,
+    /// Apple `HomeKit` accessory.
+    Homekit,
+    /// Apple Find My.
+    FindMy,
+    /// Google Find Hub tag.
+    FindHub,
+    /// Samsung `SmartTag`.
+    Smarttag,
+    /// Amazon Sidewalk.
+    Sidewalk,
+    /// Exposure Notification.
+    Exposure,
+    /// Microsoft CDP / Nearby Sharing.
+    MsCdp,
+    /// A maker's own sensor format.
+    Sensor,
 }
 
-/// Every block this advertisement carries, in 2.1's order (empty if none).
-#[must_use]
-pub fn decode_adv_state(adv: &Advert<'_>) -> Vec<AdvBlock> {
-    let mut blocks = Vec::new();
-    let mut add = |b: Option<AdvBlock>| blocks.extend(b);
-    add(adv.service(0xFCD2).and_then(decode_bthome));
-    add(adv.service(0xFFF6).and_then(decode_matter));
-    if let Some(apple) = adv.manufacturer(COMPANY_ID_APPLE).filter(|p| !p.is_empty()) {
-        for (t, value) in apple_tlvs(apple) {
-            match t {
-                0x06 => add(decode_homekit(value)),
-                0x12 => add(decode_findmy(value)),
-                0x02 => add(sensor::decode_tilt(value)),
-                _ => {}
-            }
+/// Short text for the live row, and whether it deserves attention.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct Chip {
+    /// The text, e.g. "Door open".
+    #[serde(rename = "chip")]
+    pub text: String,
+    /// True when the chip is worth drawing attention to.
+    pub alert: bool,
+}
+
+/// What one decoder says about an advertisement; the UI shows it as is. Serializes to 2.1's
+/// block dict: optional fields are left out when absent, `alert` appears only with a chip.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct Block {
+    /// Which decoder.
+    pub kind: BlockKind,
+    /// Heading on Device Details.
+    pub title: String,
+    /// `[label, value]` pairs, in order.
+    pub rows: Vec<[String; 2]>,
+    /// Optional live-row text.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub chip: Option<Chip>,
+    /// Whether a tracker says it is away from its owner; `None` when the format does not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub separated: Option<bool>,
+    /// An id that survives address changes (`SmartTag` privacy id while separated).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag_id: Option<String>,
+    /// A name worth using when the device has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Sensor model, for sensor blocks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Find My short form: often a tag near its owner (not certain).
+    #[serde(skip_serializing_if = "core::ops::Not::not")]
+    pub near_owner_hint: bool,
+}
+
+impl Block {
+    pub(crate) fn new(kind: BlockKind, title: impl Into<String>, rows: Vec<[String; 2]>) -> Self {
+        Self {
+            kind,
+            title: title.into(),
+            rows,
+            chip: None,
+            separated: None,
+            tag_id: None,
+            name: None,
+            model: None,
+            near_owner_hint: false,
         }
     }
-    add(adv.service(0xFEAA).and_then(decode_find_hub));
-    add(adv.service(0xFD5A).and_then(decode_smarttag));
-    if let Some(amazon) = adv.manufacturer(COMPANY_ID_AMAZON)
+
+    /// Adds a chip; an empty text means none, as in 2.1.
+    pub(crate) fn chip(mut self, text: Option<String>, alert: bool) -> Self {
+        self.chip = text
+            .filter(|t| !t.is_empty())
+            .map(|text| Chip { text, alert });
+        self
+    }
+}
+
+/// A row from a label and anything printable (2.1 `[str(k), str(v)]`).
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "call sites pass literals, numbers and owned strings alike"
+)]
+pub(crate) fn row(label: &str, value: impl ToString) -> [String; 2] {
+    [label.to_owned(), value.to_string()]
+}
+
+/// Every block this advertisement carries, in 2.1's order; empty where 2.1 returned `None`.
+#[must_use]
+pub fn decode_adv_state(adv: &Advert<'_>) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    blocks.extend(adv.service(0xFCD2).and_then(decode_bthome));
+    blocks.extend(adv.service(0xFFF6).and_then(decode_matter));
+    if let Some(apple) = adv.mfg(COMPANY_ID_APPLE).filter(|a| !a.is_empty()) {
+        for (t, value) in apple_tlvs(apple) {
+            blocks.extend(match t {
+                0x06 => decode_homekit(value),
+                0x12 => decode_findmy(value),
+                0x02 => sensor::decode_tilt(value),
+                _ => None,
+            });
+        }
+    }
+    blocks.extend(adv.service(0xFEAA).and_then(decode_find_hub));
+    blocks.extend(adv.service(0xFD5A).and_then(decode_smarttag));
+    if let Some(amazon) = adv.mfg(COMPANY_ID_AMAZON)
         && (adv.has_service_uuid(0xFE03) || adv.service(0xFE03).is_some())
     {
-        add(decode_sidewalk(amazon));
+        blocks.extend(decode_sidewalk(amazon));
     }
-    add(adv.service(0xFD6F).map(decode_exposure));
-    if let Some(ms) = adv.manufacturer(COMPANY_ID_MICROSOFT) {
-        add(decode_microsoft(ms));
-    }
+    blocks.extend(adv.service(0xFD6F).map(decode_exposure));
+    blocks.extend(adv.mfg(COMPANY_ID_MICROSOFT).and_then(decode_microsoft));
     blocks.extend(sensor::decode_sensors(adv));
     blocks
 }
 
-pub(crate) fn rows<const N: usize>(pairs: [(&str, String); N]) -> Vec<[String; 2]> {
-    pairs.into_iter().map(|(k, v)| [k.to_owned(), v]).collect()
+// --- BTHome v2 (service data FCD2) ------------------------------------------------------
+
+/// How a `BTHome` measurement is scaled and printed.
+#[derive(Clone, Copy)]
+enum Scale {
+    /// Factor 1: printed as the integer.
+    One,
+    /// Multiply by the factor, print with this many decimals (2.1 derives them from the
+    /// factor's `.6f` text with trailing zeros removed).
+    By(f64, usize),
 }
 
-fn row(k: &str, v: impl Into<String>) -> [String; 2] {
-    [k.to_owned(), v.into()]
+struct Measure {
+    name: &'static str,
+    size: usize,
+    signed: bool,
+    scale: Scale,
+    unit: &'static str,
 }
 
-// --- BTHome v2 (service data FCD2) ----------------------------------------------------------
+const fn m(
+    name: &'static str,
+    size: usize,
+    signed: bool,
+    scale: Scale,
+    unit: &'static str,
+) -> Measure {
+    Measure {
+        name,
+        size,
+        signed,
+        scale,
+        unit,
+    }
+}
 
-/// `(name, size, signed, factor, decimals, unit)`; `decimals` is what 2.1 derives from the
-/// factor (`None` for factor 1, printed as an integer).
-type Measure = (&'static str, usize, bool, f64, Option<usize>, &'static str);
+const C2: Scale = Scale::By(0.01, 2);
+const C3: Scale = Scale::By(0.001, 3);
+const C1: Scale = Scale::By(0.1, 1);
 
-fn bthome_measure(id: u8) -> Option<Measure> {
+fn measure(id: u8) -> Option<Measure> {
+    use Scale::One;
     Some(match id {
-        0x01 => ("Battery", 1, false, 1.0, None, "%"),
-        0x02 => ("Temperature", 2, true, 0.01, Some(2), "°C"),
-        0x03 => ("Humidity", 2, false, 0.01, Some(2), "%"),
-        0x04 => ("Pressure", 3, false, 0.01, Some(2), "hPa"),
-        0x05 => ("Illuminance", 3, false, 0.01, Some(2), "lx"),
-        0x06 => ("Mass", 2, false, 0.01, Some(2), "kg"),
-        0x07 => ("Mass", 2, false, 0.01, Some(2), "lb"),
-        0x08 => ("Dew point", 2, true, 0.01, Some(2), "°C"),
-        0x09 => ("Count", 1, false, 1.0, None, ""),
-        0x0A => ("Energy", 3, false, 0.001, Some(3), "kWh"),
-        0x0B => ("Power", 3, false, 0.01, Some(2), "W"),
-        0x0C => ("Voltage", 2, false, 0.001, Some(3), "V"),
-        0x0D => ("PM2.5", 2, false, 1.0, None, "µg/m³"),
-        0x0E => ("PM10", 2, false, 1.0, None, "µg/m³"),
-        0x12 => ("CO2", 2, false, 1.0, None, "ppm"),
-        0x13 => ("TVOC", 2, false, 1.0, None, "µg/m³"),
-        0x14 => ("Moisture", 2, false, 0.01, Some(2), "%"),
-        0x2E => ("Humidity", 1, false, 1.0, None, "%"),
-        0x2F => ("Moisture", 1, false, 1.0, None, "%"),
-        0x3D => ("Count", 2, false, 1.0, None, ""),
-        0x3E => ("Count", 4, false, 1.0, None, ""),
-        0x3F => ("Rotation", 2, true, 0.1, Some(1), "°"),
-        0x40 => ("Distance", 2, false, 1.0, None, "mm"),
-        0x41 => ("Distance", 2, false, 0.1, Some(1), "m"),
-        0x42 => ("Duration", 3, false, 0.001, Some(3), "s"),
-        0x43 => ("Current", 2, false, 0.001, Some(3), "A"),
-        0x44 => ("Speed", 2, false, 0.01, Some(2), "m/s"),
-        0x45 => ("Temperature", 2, true, 0.1, Some(1), "°C"),
-        0x46 => ("UV index", 1, false, 0.1, Some(1), ""),
-        0x47 => ("Volume", 2, false, 0.1, Some(1), "L"),
-        0x48 => ("Volume", 2, false, 1.0, None, "mL"),
-        0x49 => ("Volume flow rate", 2, false, 0.001, Some(3), "m³/h"),
-        0x4A => ("Voltage", 2, false, 0.1, Some(1), "V"),
-        0x4B => ("Gas", 3, false, 0.001, Some(3), "m³"),
-        0x4C => ("Gas", 4, false, 0.001, Some(3), "m³"),
-        0x4D => ("Energy", 4, false, 0.001, Some(3), "kWh"),
-        0x4E => ("Volume", 4, false, 0.001, Some(3), "L"),
-        0x4F => ("Water", 4, false, 0.001, Some(3), "L"),
-        0x51 => ("Acceleration", 2, false, 0.001, Some(3), "m/s²"),
-        0x52 => ("Gyroscope", 2, false, 0.001, Some(3), "°/s"),
-        0x55 => ("Volume storage", 4, false, 0.001, Some(3), "L"),
-        0x56 => ("Conductivity", 2, false, 1.0, None, "µS/cm"),
-        0x57 => ("Temperature", 1, true, 1.0, None, "°C"),
-        0x58 => ("Temperature", 1, true, 0.35, Some(2), "°C"),
-        0x59 => ("Count", 1, true, 1.0, None, ""),
-        0x5A => ("Count", 2, true, 1.0, None, ""),
-        0x5B => ("Count", 4, true, 1.0, None, ""),
-        0x5C => ("Power", 4, true, 0.01, Some(2), "W"),
-        0x5D => ("Current", 2, true, 0.001, Some(3), "A"),
-        0x5E => ("Direction", 2, false, 0.01, Some(2), "°"),
-        0x5F => ("Precipitation", 2, false, 0.1, Some(1), "mm"),
-        0x60 => ("Channel", 1, false, 1.0, None, ""),
-        0x61 => ("Rotational speed", 2, false, 1.0, None, "rpm"),
-        0x62 => ("Speed", 4, true, 0.000_001, Some(6), "m/s"),
-        0x63 => ("Acceleration", 4, true, 0.000_001, Some(6), "m/s²"),
+        0x01 => m("Battery", 1, false, One, "%"),
+        0x02 => m("Temperature", 2, true, C2, "°C"),
+        0x03 => m("Humidity", 2, false, C2, "%"),
+        0x04 => m("Pressure", 3, false, C2, "hPa"),
+        0x05 => m("Illuminance", 3, false, C2, "lx"),
+        0x06 => m("Mass", 2, false, C2, "kg"),
+        0x07 => m("Mass", 2, false, C2, "lb"),
+        0x08 => m("Dew point", 2, true, C2, "°C"),
+        0x09 => m("Count", 1, false, One, ""),
+        0x0A => m("Energy", 3, false, C3, "kWh"),
+        0x0B => m("Power", 3, false, C2, "W"),
+        0x0C => m("Voltage", 2, false, C3, "V"),
+        0x0D => m("PM2.5", 2, false, One, "µg/m³"),
+        0x0E => m("PM10", 2, false, One, "µg/m³"),
+        0x12 => m("CO2", 2, false, One, "ppm"),
+        0x13 => m("TVOC", 2, false, One, "µg/m³"),
+        0x14 => m("Moisture", 2, false, C2, "%"),
+        0x2E => m("Humidity", 1, false, One, "%"),
+        0x2F => m("Moisture", 1, false, One, "%"),
+        0x3D => m("Count", 2, false, One, ""),
+        0x3E => m("Count", 4, false, One, ""),
+        0x3F => m("Rotation", 2, true, C1, "°"),
+        0x40 => m("Distance", 2, false, One, "mm"),
+        0x41 => m("Distance", 2, false, C1, "m"),
+        0x42 => m("Duration", 3, false, C3, "s"),
+        0x43 => m("Current", 2, false, C3, "A"),
+        0x44 => m("Speed", 2, false, C2, "m/s"),
+        0x45 => m("Temperature", 2, true, C1, "°C"),
+        0x46 => m("UV index", 1, false, C1, ""),
+        0x47 => m("Volume", 2, false, C1, "L"),
+        0x48 => m("Volume", 2, false, One, "mL"),
+        0x49 => m("Volume flow rate", 2, false, C3, "m³/h"),
+        0x4A => m("Voltage", 2, false, C1, "V"),
+        0x4B => m("Gas", 3, false, C3, "m³"),
+        0x4C => m("Gas", 4, false, C3, "m³"),
+        0x4D => m("Energy", 4, false, C3, "kWh"),
+        0x4E => m("Volume", 4, false, C3, "L"),
+        0x4F => m("Water", 4, false, C3, "L"),
+        0x51 => m("Acceleration", 2, false, C3, "m/s²"),
+        0x52 => m("Gyroscope", 2, false, C3, "°/s"),
+        0x55 => m("Volume storage", 4, false, C3, "L"),
+        0x56 => m("Conductivity", 2, false, One, "µS/cm"),
+        0x57 => m("Temperature", 1, true, One, "°C"),
+        0x58 => m("Temperature", 1, true, Scale::By(0.35, 2), "°C"),
+        0x59 => m("Count", 1, true, One, ""),
+        0x5A => m("Count", 2, true, One, ""),
+        0x5B => m("Count", 4, true, One, ""),
+        0x5C => m("Power", 4, true, C2, "W"),
+        0x5D => m("Current", 2, true, C3, "A"),
+        0x5E => m("Direction", 2, false, C2, "°"),
+        0x5F => m("Precipitation", 2, false, C1, "mm"),
+        0x60 => m("Channel", 1, false, One, ""),
+        0x61 => m("Rotational speed", 2, false, One, "rpm"),
+        0x62 => m("Speed", 4, true, Scale::By(0.000_001, 6), "m/s"),
+        0x63 => m("Acceleration", 4, true, Scale::By(0.000_001, 6), "m/s²"),
         _ => return None,
     })
 }
 
-/// `(name, off word, on word)`.
-fn bthome_binary(id: u8) -> Option<(&'static str, &'static str, &'static str)> {
+/// `(name, off word, on word)` for binary objects.
+fn binary(id: u8) -> Option<(&'static str, &'static str, &'static str)> {
     Some(match id {
         0x0F => ("Generic", "Off", "On"),
         0x10 => ("Power", "Off", "On"),
@@ -222,8 +321,8 @@ fn bthome_binary(id: u8) -> Option<(&'static str, &'static str, &'static str)> {
     })
 }
 
-/// Skipped objects (packet id, button/dimmer events, device info) and their sizes.
-fn bthome_skip(id: u8) -> Option<usize> {
+/// Size of objects that are skipped (packet id, button/dimmer events, device info).
+fn skipped_size(id: u8) -> Option<usize> {
     Some(match id {
         0x00 | 0x3A | 0x64 | 0x65 => 1,
         0x3C | 0xF0 => 2,
@@ -237,150 +336,166 @@ const BTHOME_OPEN_IDS: [u8; 4] = [0x11, 0x1A, 0x1B, 0x2D];
 const BTHOME_ALARM_IDS: [u8; 4] = [0x17, 0x1C, 0x20, 0x29]; // CO, gas, water leak, smoke
 const BTHOME_MOTION_IDS: [u8; 2] = [0x21, 0x22];
 
-fn decode_bthome(data: &[u8]) -> Option<AdvBlock> {
-    let info = u8_at(data, 0)?;
+fn format_measure(raw: i64, m: &Measure) -> String {
+    let number = match m.scale {
+        Scale::One => raw.to_string(),
+        Scale::By(factor, decimals) => {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "raw has at most 32 bits, which f64 holds exactly (2.1 int * float)"
+            )]
+            let value = raw as f64 * factor;
+            format!("{value:.decimals$}")
+        }
+    };
+    if m.unit.is_empty() {
+        number
+    } else {
+        format!("{number} {}", m.unit)
+    }
+}
+
+fn decode_bthome(data: &[u8]) -> Option<Block> {
+    let (&info, mut rest) = data.split_first()?;
     let encrypted = info & 0x01 != 0;
-    let trigger = info & 0x04 != 0;
     let version = (info >> 5) & 0x07;
-    let mut out = vec![row("Version", version.to_string())];
+    let mut rows = vec![row("Version", version)];
     if encrypted || version != 2 {
         if encrypted {
-            out.push(row("Payload", "encrypted (not opened)"));
+            rows.push(row("Payload", "encrypted (not opened)"));
         }
-        return Some(AdvBlock::new("bthome", "BTHome sensor", out));
+        return Some(Block::new(BlockKind::Bthome, "BTHome sensor", rows));
     }
-    if trigger {
-        out.push(row("Sends", "on change only"));
+    if info & 0x04 != 0 {
+        rows.push(row("Sends", "on change only"));
     }
-    let mut states: Vec<(u8, u8)> = Vec::new();
-    let mut i = 1usize;
-    while let Some(obj) = u8_at(data, i) {
-        i = i.checked_add(1)?;
-        let size = if let Some((name, size, signed, factor, decimals, unit)) = bthome_measure(obj) {
-            let Some(raw) = data
-                .get(i..i.checked_add(size)?)
-                .and_then(|b| le_int_f64(b, signed))
-            else {
+    let mut states: BTreeMap<u8, u8> = BTreeMap::new();
+    while let Some((&obj, after)) = rest.split_first() {
+        rest = after;
+        let size = if let Some(meas) = measure(obj) {
+            let Some(bytes) = rest.get(..meas.size) else {
                 break;
             };
-            let value = match decimals {
-                None => format!("{raw}"),
-                Some(d) => format!("{:.*}", d, raw * factor),
-            };
-            let text = if unit.is_empty() {
-                value
-            } else {
-                format!("{value} {unit}")
-            };
-            out.push(row(name, text.trim().to_owned()));
-            size
-        } else if let Some((name, off, on)) = bthome_binary(obj) {
-            let Some(raw) = u8_at(data, i) else { break };
-            states.retain(|(k, _)| *k != obj);
-            states.push((obj, raw));
-            out.push(row(
-                name,
-                match raw {
-                    1 => on.to_owned(),
-                    0 => off.to_owned(),
-                    other => other.to_string(),
-                },
-            ));
+            let raw = int_le(bytes, meas.signed)?;
+            rows.push(row(meas.name, format_measure(raw, &meas)));
+            meas.size
+        } else if let Some((name, off, on)) = binary(obj) {
+            let Some(&raw) = rest.first() else { break };
+            states.insert(obj, raw);
+            rows.push(match raw {
+                1 => row(name, on),
+                0 => row(name, off),
+                _ => row(name, raw),
+            });
             1
         } else if obj == 0x53 || obj == 0x54 {
-            let Some(len) = u8_at(data, i) else { break };
-            let size = usize::from(len).checked_add(1)?;
-            if i.checked_add(size)? > data.len() {
-                break;
-            }
-            size
-        } else if let Some(size) = bthome_skip(obj) {
-            if i.checked_add(size)? > data.len() {
-                break;
-            }
+            let Some(&len) = rest.first() else { break };
+            usize::from(len).checked_add(1)?
+        } else if let Some(size) = skipped_size(obj) {
             size
         } else {
             break; // unknown object: sizes after it cannot be trusted
         };
-        i = i.checked_add(size)?;
+        let Some((_, after)) = rest.split_at_checked(size) else {
+            break;
+        };
+        rest = after;
     }
-    let on = |k: u8| states.iter().any(|&(id, v)| id == k && v == 1);
-    let name_of = |k: u8| bthome_binary(k).map_or("", |(n, _, _)| n);
-    let (chip, alert) = if let Some(&k) = BTHOME_ALARM_IDS.iter().find(|&&k| on(k)) {
-        let n = name_of(k);
-        (
-            Some(if n == "Moisture" {
-                format!("{n}: wet")
-            } else {
-                format!("{n} detected")
-            }),
-            true,
-        )
-    } else if let Some(&k) = BTHOME_OPEN_IDS.iter().find(|&&k| on(k)) {
-        let n = name_of(k);
-        (
-            Some(if n == "Opening" {
+    let on = |id: &u8| states.get(id) == Some(&1);
+    let chip = if let Some(id) = BTHOME_ALARM_IDS.iter().find(|id| on(id)) {
+        let name = binary(*id).map_or("", |(n, _, _)| n);
+        let text = if name == "Moisture" {
+            "Moisture: wet".to_owned()
+        } else {
+            format!("{name} detected")
+        };
+        Some((text, true))
+    } else if let Some(id) = BTHOME_OPEN_IDS.iter().find(|id| on(id)) {
+        let name = binary(*id).map_or("", |(n, _, _)| n);
+        Some((
+            if name == "Opening" {
                 "Open".to_owned()
             } else {
-                format!("{n} open")
-            }),
+                format!("{name} open")
+            },
             true,
-        )
-    } else if BTHOME_MOTION_IDS.iter().any(|&k| on(k)) {
-        (Some("Motion".to_owned()), false)
+        ))
+    } else if BTHOME_MOTION_IDS.iter().any(on) {
+        Some(("Motion".to_owned(), false))
     } else {
-        (None, false)
+        None
     };
-    Some(AdvBlock::new("bthome", "BTHome sensor", out).with_chip(chip, alert))
+    let (text, alert) = chip.map_or((None, false), |(t, a)| (Some(t), a));
+    Some(Block::new(BlockKind::Bthome, "BTHome sensor", rows).chip(text, alert))
 }
 
-// --- Matter (service data FFF6) -------------------------------------------------------------
+// --- Matter (service data FFF6) ---------------------------------------------------------
 
-fn decode_matter(data: &[u8]) -> Option<AdvBlock> {
-    let opcode = u8_at(data, 0)?;
-    if opcode == 0x00 && data.len() >= 8 {
-        let [_, d1, d2, v0, v1, p0, p1, flags] = arr::<8>(data, 0)?;
-        let discriminator = u16::from(d1) | (u16::from(d2 & 0x0F) << 8);
-        let vendor = u16::from_le_bytes([v0, v1]);
-        let product = u16::from_le_bytes([p0, p1]);
-        let mut out = rows([
-            ("Mode", "commissionable (in setup)".to_owned()),
-            ("Vendor ID", format!("0x{vendor:04X}")),
-            ("Product ID", format!("0x{product:04X}")),
-            ("Discriminator", discriminator.to_string()),
-        ]);
-        if flags & 0x01 != 0 {
-            out.push(row("Additional data", "yes"));
+fn decode_matter(data: &[u8]) -> Option<Block> {
+    let &opcode = data.first()?;
+    let rows = match (opcode, data) {
+        (0x00, [_, d1, d2, v0, v1, p0, p1, flags, ..]) => {
+            let discriminator = u16::from_le_bytes([*d1, d2 & 0x0F]);
+            let vendor = u16::from_le_bytes([*v0, *v1]);
+            let product = u16::from_le_bytes([*p0, *p1]);
+            let mut rows = vec![
+                row("Mode", "commissionable (in setup)"),
+                row("Vendor ID", format!("0x{vendor:04X}")),
+                row("Product ID", format!("0x{product:04X}")),
+                row("Discriminator", discriminator),
+            ];
+            if flags & 0x01 != 0 {
+                rows.push(row("Additional data", "yes"));
+            }
+            if flags & 0x02 != 0 {
+                rows.push(row("Extended announcement", "yes"));
+            }
+            return Some(
+                Block::new(BlockKind::Matter, "Matter", rows)
+                    .chip(Some("Matter setup".into()), false),
+            );
         }
-        if flags & 0x02 != 0 {
-            out.push(row("Extended announcement", "yes"));
-        }
-        return Some(
-            AdvBlock::new("matter", "Matter", out)
-                .with_chip(Some("Matter setup".to_owned()), false),
-        );
-    }
-    if opcode == 0x02 && data.len() == 21 {
-        return Some(AdvBlock::new(
-            "matter",
-            "Matter",
-            rows([("Mode", "proximity ranging".to_owned())]),
-        ));
-    }
-    Some(AdvBlock::new(
-        "matter",
-        "Matter",
-        rows([
-            ("Opcode", format!("0x{opcode:02X}")),
-            ("Bytes", data.len().to_string()),
-        ]),
-    ))
+        (0x02, _) if data.len() == 21 => vec![row("Mode", "proximity ranging")],
+        _ => vec![
+            row("Opcode", format!("0x{opcode:02X}")),
+            row("Bytes", data.len()),
+        ],
+    };
+    Some(Block::new(BlockKind::Matter, "Matter", rows))
 }
 
-// --- Apple Continuity TLVs: HomeKit (0x06) and Find My (0x12) -------------------------------
+// --- Apple Continuity TLVs: HomeKit (0x06), Find My (0x12) ---------------------------------
 
-fn homekit_category(c: u16) -> Option<&'static str> {
-    Some(match c {
+/// Apple TLVs. `HomeKit` (0x06) often writes a length longer than the element; then the rest
+/// of the payload is its value.
+fn apple_tlvs(payload: &[u8]) -> Vec<(u8, &[u8])> {
+    let mut out = Vec::new();
+    let mut rest = payload;
+    while let [t, n, tail @ ..] = rest {
+        let n = usize::from(*n);
+        let take = if *t == 0x06 {
+            if (1..=tail.len()).contains(&n) {
+                n
+            } else {
+                tail.len()
+            }
+        } else {
+            n
+        };
+        if take == 0 || take > tail.len() {
+            break;
+        }
+        let Some((value, after)) = tail.split_at_checked(take) else {
+            break;
+        };
+        out.push((*t, value));
+        rest = after;
+    }
+    out
+}
+
+fn homekit_category(category: u16) -> Option<&'static str> {
+    Some(match category {
         0 => "Bridged accessory",
         1 => "Other",
         2 => "Bridge",
@@ -411,69 +526,41 @@ fn homekit_category(c: u16) -> Option<&'static str> {
     })
 }
 
-/// Apple TLVs. HomeKit (0x06) often writes a length longer than the element; then the
-/// rest of the payload is its value.
-pub(crate) fn apple_tlvs(payload: &[u8]) -> Vec<(u8, &[u8])> {
-    let mut out = Vec::new();
-    let mut i = 0usize;
-    while let (Some(t), Some(n)) = (u8_at(payload, i), u8_at(payload, i.saturating_add(1))) {
-        let start = i.saturating_add(2);
-        let rest = payload.len().saturating_sub(start);
-        let n = usize::from(n);
-        let take = if t == 0x06 {
-            if (1..=rest).contains(&n) { n } else { rest }
-        } else {
-            n
-        };
-        if take == 0 || take > rest {
-            break;
-        }
-        let end = start.saturating_add(take);
-        let Some(value) = payload.get(start..end) else {
-            break;
-        };
-        out.push((t, value));
-        i = end;
-    }
-    out
-}
-
-fn decode_homekit(value: &[u8]) -> Option<AdvBlock> {
+fn decode_homekit(value: &[u8]) -> Option<Block> {
     if value.len() < 9 {
         return None;
     }
-    let paired = u8_at(value, 0)? & 0x01 == 0;
-    let category = le_u16(value, 7)?;
+    let paired = value.first()? & 0x01 == 0;
+    let category = u16le(value, 7)?;
     let cat_name =
         homekit_category(category).map_or_else(|| format!("category {category}"), str::to_owned);
-    let mut out = rows([
-        ("Category", cat_name.clone()),
-        (
+    let mut rows = vec![
+        row("Category", &cat_name),
+        row(
             "Paired",
             if paired {
                 "yes"
             } else {
                 "no (waiting for setup)"
-            }
-            .to_owned(),
+            },
         ),
-    ]);
-    if let Some(state) = le_u16(value, 9) {
-        out.push(row("State number", state.to_string()));
+    ];
+    if let Some(state) = u16le(value, 9) {
+        rows.push(row("State number", state));
     }
-    if let Some(config) = u8_at(value, 11) {
-        out.push(row("Config number", config.to_string()));
+    if let Some(config) = value.get(11) {
+        rows.push(row("Config number", config));
     }
     let chip = (!paired).then(|| format!("HomeKit {} unpaired", cat_name.to_lowercase()));
-    let mut b = AdvBlock::new("homekit", "HomeKit accessory", out).with_chip(chip, false);
-    b.name = Some(format!("HomeKit {cat_name}"));
-    Some(b)
+    let mut block = Block::new(BlockKind::Homekit, "HomeKit accessory", rows).chip(chip, false);
+    block.name = Some(format!("HomeKit {cat_name}"));
+    Some(block)
 }
 
-fn decode_findmy(value: &[u8]) -> Option<AdvBlock> {
-    let status = u8_at(value, 0)?;
+fn decode_findmy(value: &[u8]) -> Option<Block> {
+    let &status = value.first()?;
     let maintained = status & 0x04 != 0;
-    let mut out = vec![match value.len() {
+    let mut rows = vec![match value.len() {
         25 => row(
             "Advertisement",
             "full public key (asks the Find My network to report where it is)",
@@ -485,7 +572,7 @@ fn decode_findmy(value: &[u8]) -> Option<AdvBlock> {
         n => row("Advertisement", format!("{n} bytes")),
     }];
     if value.len() != 2 {
-        out.push(row(
+        rows.push(row(
             "Owner",
             if maintained {
                 "seen recently"
@@ -500,18 +587,18 @@ fn decode_findmy(value: &[u8]) -> Option<AdvBlock> {
                 2 => "low",
                 _ => "critical",
             };
-            out.push(row("Battery", battery));
+            rows.push(row("Battery", battery));
         }
     }
-    let mut b = AdvBlock::new("find_my", "Apple Find My", out);
-    b.near_owner_hint = value.len() == 2;
-    Some(b)
+    let mut block = Block::new(BlockKind::FindMy, "Apple Find My", rows);
+    block.near_owner_hint = value.len() == 2;
+    Some(block)
 }
 
-// --- Google Find Hub (FEAA frames 0x40/0x41) ------------------------------------------------
+// --- Google Find Hub (FEAA frames 0x40/0x41) ---------------------------------------------
 
-fn decode_find_hub(data: &[u8]) -> Option<AdvBlock> {
-    let frame = u8_at(data, 0)?;
+fn decode_find_hub(data: &[u8]) -> Option<Block> {
+    let &frame = data.first()?;
     if !matches!(frame, 0x40 | 0x41) || !matches!(data.len(), 21 | 22 | 33 | 34) {
         return None;
     }
@@ -521,29 +608,31 @@ fn decode_find_hub(data: &[u8]) -> Option<AdvBlock> {
     } else {
         32
     };
-    let mode = if separated {
-        "separated from its owner (address can hold for about a day)"
-    } else {
-        "normal mode (does not say it is with its owner)"
-    };
-    let out = rows([
-        ("Mode", mode.to_owned()),
-        (
+    let rows = vec![
+        row(
+            "Mode",
+            if separated {
+                "separated from its owner (address can hold for about a day)"
+            } else {
+                "normal mode (does not say it is with its owner)"
+            },
+        ),
+        row(
             "Ephemeral ID",
             format!("{eid_len} bytes, rotating (not shown)"),
         ),
-    ]);
-    let mut b = AdvBlock::new("find_hub", "Google Find Hub tag", out)
-        .with_chip(separated.then(|| "Separated".to_owned()), separated);
-    b.separated = Some(separated);
-    Some(b)
+    ];
+    let mut block = Block::new(BlockKind::FindHub, "Google Find Hub tag", rows)
+        .chip(separated.then(|| "Separated".to_owned()), separated);
+    block.separated = Some(separated);
+    Some(block)
 }
 
-// --- Samsung SmartTag (FD5A) ----------------------------------------------------------------
+// --- Samsung SmartTag (FD5A) --------------------------------------------------------------
 
-fn decode_smarttag(data: &[u8]) -> Option<AdvBlock> {
-    let first = u8_at(data, 0)?;
-    if data.len() < 13 || first & 0xF8 != 0x10 {
+fn decode_smarttag(data: &[u8]) -> Option<Block> {
+    let (&first, &flags) = (data.first()?, data.get(12)?);
+    if first & 0xF8 != 0x10 {
         return None;
     }
     let state_n = first & 0x07;
@@ -555,34 +644,39 @@ fn decode_smarttag(data: &[u8]) -> Option<AdvBlock> {
         4..=6 => Some("with owner"),
         _ => None,
     };
-    let flags = u8_at(data, 12)?;
+    let mut rows = Vec::new();
+    if let Some(state) = state {
+        rows.push(row("State", state));
+    }
     let battery = match flags & 0x03 {
         0 => "very low",
         1 => "low",
         2 => "medium",
         _ => "full",
     };
-    let mut out: Vec<[String; 2]> = state.map(|s| row("State", s)).into_iter().collect();
-    out.push(row("Battery", battery));
-    out.push(row("UWB", if flags & 0x04 != 0 { "yes" } else { "no" }));
-    let privacy_id = hex_upper(data.get(4..12)?);
-    let mut b = AdvBlock::new("smarttag", "Samsung SmartTag", out)
-        .with_chip(separated.then(|| "Separated".to_owned()), separated);
-    b.separated = if separated {
+    rows.push(row("Battery", battery));
+    rows.push(row("UWB", if flags & 0x04 != 0 { "yes" } else { "no" }));
+    let mut block = Block::new(BlockKind::Smarttag, "Samsung SmartTag", rows)
+        .chip(separated.then(|| "Separated".to_owned()), separated);
+    block.separated = if separated {
         Some(true)
-    } else if with_owner {
-        Some(false)
     } else {
-        None
+        with_owner.then_some(false)
     };
-    b.tag_id = separated.then(|| format!("smarttag:{privacy_id}"));
-    Some(b)
+    if separated {
+        // Eight bytes printed as 16 upper-case hex digits, as 2.1 `bytes.hex().upper()`.
+        let privacy_id = format!("{:016X}", u64::from_be_bytes(crate::py::arr(data, 4)?));
+        block.tag_id = Some(format!("smarttag:{privacy_id}"));
+    }
+    Some(block)
 }
 
-// --- Amazon Sidewalk (company 0x0171 + service FE03) ----------------------------------------
+// --- Amazon Sidewalk (company 0x0171 + service FE03) ---------------------------------------
 
-fn decode_sidewalk(payload: &[u8]) -> Option<AdvBlock> {
-    let [app_id, state] = arr::<2>(payload, 0)?;
+fn decode_sidewalk(payload: &[u8]) -> Option<Block> {
+    let [app_id, state, ..] = *payload else {
+        return None;
+    };
     let mode = (state >> 1) & 0x03;
     let beacon = match (app_id, mode) {
         (0x04, 1) => "registration".to_owned(),
@@ -603,69 +697,68 @@ fn decode_sidewalk(payload: &[u8]) -> Option<AdvBlock> {
         2 => "normal",
         _ => "reserved",
     };
-    let mut out = rows([
-        ("Beacon", beacon),
-        ("Mode", mode_name.to_owned()),
-        ("Battery", battery.to_owned()),
-    ]);
+    let mut rows = vec![
+        row("Beacon", beacon),
+        row("Mode", mode_name),
+        row("Battery", battery),
+    ];
     if state & 0x01 == 0 {
-        out.push(row("Protocol", "not BLE (LoRa/FSK link announced)"));
+        rows.push(row("Protocol", "not BLE (LoRa/FSK link announced)"));
     }
-    Some(AdvBlock::new("sidewalk", "Amazon Sidewalk", out).with_chip(
-        (mode == 1).then(|| "Sidewalk registration".to_owned()),
-        false,
-    ))
+    Some(
+        Block::new(BlockKind::Sidewalk, "Amazon Sidewalk", rows).chip(
+            (mode == 1).then(|| "Sidewalk registration".to_owned()),
+            false,
+        ),
+    )
 }
 
-// --- Exposure Notification (FD6F) -----------------------------------------------------------
+// --- Exposure Notification (FD6F) ---------------------------------------------------------
 
-fn decode_exposure(data: &[u8]) -> AdvBlock {
-    let out = if data.len() == 20 {
-        rows([
-            (
+fn decode_exposure(data: &[u8]) -> Block {
+    let rows = if data.len() == 20 {
+        vec![
+            row(
                 "Identifier",
-                "rolling proximity identifier (rotates, not shown)".to_owned(),
+                "rolling proximity identifier (rotates, not shown)",
             ),
-            ("Metadata", "encrypted (not shown)".to_owned()),
-        ])
+            row("Metadata", "encrypted (not shown)"),
+        ]
     } else {
-        rows([("Payload", format!("{} bytes", data.len()))])
+        vec![row("Payload", format!("{} bytes", data.len()))]
     };
-    AdvBlock::new("exposure", "Exposure Notification (contact tracing)", out)
+    Block::new(
+        BlockKind::Exposure,
+        "Exposure Notification (contact tracing)",
+        rows,
+    )
 }
 
-// --- Microsoft CDP / Nearby Sharing (company 0x0006) ----------------------------------------
+// --- Microsoft CDP / Nearby Sharing (company 0x0006) --------------------------------------
 
-fn ms_device_type(t: u8) -> Option<&'static str> {
-    Some(match t {
-        1 => "Xbox",
-        6 => "iPhone",
-        7 => "iPad",
-        8 => "Android device",
-        9 => "Windows desktop",
-        11 => "Windows phone",
-        12 => "Linux device",
-        13 => "Windows IoT",
-        14 => "Surface Hub",
-        15 => "Windows laptop",
-        16 => "Windows tablet",
-        _ => return None,
-    })
-}
-
-fn decode_microsoft(payload: &[u8]) -> Option<AdvBlock> {
-    let [scenario, device] = arr::<2>(payload, 0)?;
-    if scenario != 0x01 {
+fn decode_microsoft(payload: &[u8]) -> Option<Block> {
+    let [0x01, device, ..] = *payload else {
         return None;
-    }
-    let t = device & 0x1F;
-    let kind = ms_device_type(t).map_or_else(|| format!("type {t}"), str::to_owned);
-    let mut out = vec![row("Device", kind)];
+    };
+    let kind = match device & 0x1F {
+        1 => "Xbox".to_owned(),
+        6 => "iPhone".to_owned(),
+        7 => "iPad".to_owned(),
+        8 => "Android device".to_owned(),
+        9 => "Windows desktop".to_owned(),
+        11 => "Windows phone".to_owned(),
+        12 => "Linux device".to_owned(),
+        13 => "Windows IoT".to_owned(),
+        14 => "Surface Hub".to_owned(),
+        15 => "Windows laptop".to_owned(),
+        16 => "Windows tablet".to_owned(),
+        n => format!("type {n}"),
+    };
+    let mut rows = vec![row("Device", kind)];
     let mut name = None;
-    if let Some(flags) = u8_at(payload, 2) {
-        let sharing = flags & 0x1F;
+    if let Some(sharing) = payload.get(2).map(|s| s & 0x1F) {
         if sharing <= 1 {
-            out.push(row(
+            rows.push(row(
                 "Nearby sharing",
                 if sharing == 1 {
                     "everyone nearby"
@@ -675,72 +768,133 @@ fn decode_microsoft(payload: &[u8]) -> Option<AdvBlock> {
             ));
         }
         // "Everyone nearby" puts the computer name from byte 10 on.
-        if sharing == 1 && (11..=25).contains(&payload.len()) {
-            let raw = payload.get(10..)?;
-            if raw.iter().all(|b| (0x20..=0x7E).contains(b)) {
-                let text = String::from_utf8_lossy(raw).trim().to_owned();
-                if !text.is_empty() {
-                    out.push(row("Computer name", text.clone()));
-                    name = Some(text);
-                }
+        if sharing == 1
+            && (11..=25).contains(&payload.len())
+            && let Some(raw) = payload.get(10..)
+            && raw.iter().all(|b| (0x20..=0x7E).contains(b))
+        {
+            name = core::str::from_utf8(raw)
+                .ok()
+                .map(|s| s.trim_matches(' ').to_owned())
+                .filter(|s| !s.is_empty());
+            if let Some(n) = &name {
+                rows.push(row("Computer name", n));
             }
         }
     }
-    let mut b = AdvBlock::new("ms_cdp", "Microsoft Nearby Sharing", out);
-    b.name = name;
-    Some(b)
+    let mut block = Block::new(BlockKind::MsCdp, "Microsoft Nearby Sharing", rows);
+    block.name = name;
+    Some(block)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Advert, decode_adv_state};
+    use proptest::prelude::*;
+    use serde_json::{Value, json};
 
-    #[test]
-    fn short_uuid_forms() {
-        assert_eq!(short_uuid("fcd2"), Some(0xFCD2));
-        assert_eq!(short_uuid("0000FCD2"), Some(0xFCD2));
-        assert_eq!(
-            short_uuid("0000fcd2-0000-1000-8000-00805f9b34fb"),
-            Some(0xFCD2)
-        );
-        assert_eq!(short_uuid("1234fcd2-0000-1000-8000-00805f9b34fb"), None);
-        assert_eq!(short_uuid("0000fcd2-0000-1000-8000-00805f9b34fc"), None);
-        assert_eq!(short_uuid("zzzz"), None);
-        assert_eq!(short_uuid("+123"), None);
-    }
-
-    #[test]
-    fn bthome_door_open_chip() {
-        let data = [0x40, 0x01, 0x5A, 0x1A, 0x01, 0x02, 0xCA, 0x08];
-        let b = decode_bthome(&data).unwrap();
-        assert_eq!(
-            b.chip.as_ref().map(|c| (c.text.as_str(), c.alert)),
-            Some(("Door open", true))
-        );
-        assert_eq!(
-            b.rows.get(1).unwrap(),
-            &["Battery".to_owned(), "90 %".to_owned()]
-        );
-        assert_eq!(
-            b.rows.get(3).unwrap(),
-            &["Temperature".to_owned(), "22.50 °C".to_owned()]
-        );
-    }
-
-    #[test]
-    fn apple_tlvs_homekit_takes_rest() {
-        let tlvs = apple_tlvs(&[0x06, 0x31, 1, 2, 3, 0x12, 0x02]);
-        assert_eq!(tlvs, vec![(0x06, &[1u8, 2, 3, 0x12, 0x02][..])]);
-        assert!(apple_tlvs(&[0x12, 0x05, 1]).is_empty());
-    }
-
-    #[test]
-    fn exposure_empty_payload_still_decodes() {
-        let sd = [("fd6f".to_owned(), Vec::new())];
+    fn decode(mfg: &[(u16, &[u8])], svc: &[(&str, &[u8])], name: Option<&str>) -> Value {
         let blocks = decode_adv_state(&Advert {
-            service_data: &sd,
-            ..Advert::default()
+            manufacturer_data: mfg,
+            service_data: svc,
+            service_uuids: &[],
+            name,
         });
-        assert_eq!(blocks.len(), 1);
+        if blocks.is_empty() {
+            Value::Null
+        } else {
+            serde_json::to_value(blocks).unwrap()
+        }
+    }
+
+    // Expected values below were produced by 2.1 `advdecode.decode_adv_state` on the same input.
+
+    #[test]
+    fn thermopro_name_takes_any_unicode_decimal_digit() {
+        let mfg: &[(u16, &[u8])] = &[(0x01C2, &[0x00, 55])];
+        assert_eq!(
+            decode(mfg, &[], Some("TP35\u{663}")),
+            json!([{"kind": "sensor", "title": "ThermoPro thermometer",
+                    "rows": [["Temperature", "0.1 °C"], ["Humidity", "55 %"]],
+                    "chip": "0.1 °C · 55 %", "alert": false, "model": "ThermoPro TP35\u{663}"}])
+        );
+        // Superscript two is numeric but not a decimal digit.
+        assert_eq!(decode(mfg, &[], Some("TP35\u{b2}")), Value::Null);
+    }
+
+    #[test]
+    fn sanity_bounds_are_inclusive() {
+        let at_limits: &[u8] = &[0x10, 0x27, 0, 0, 0, 0, 0];
+        assert_eq!(
+            decode(&[(10000, at_limits)], &[], Some("sps")),
+            json!([{"kind": "sensor", "title": "Inkbird thermometer",
+                    "rows": [["Temperature", "100.0 °C"], ["Humidity", "100 %"], ["Battery", "0 %"]],
+                    "chip": "100.0 °C · 100 %", "alert": false, "model": "Inkbird IBS-TH1"}])
+        );
+        let over: &[u8] = &[0x11, 0x27, 0, 0, 0, 0, 0];
+        assert_eq!(decode(&[(0xE890, over)], &[], Some("sps")), Value::Null);
+    }
+
+    #[test]
+    fn empty_switchbot_service_data_falls_back() {
+        let svc: &[(&str, &[u8])] = &[
+            ("0000fd3d-0000-1000-8000-00805f9b34fb", &[]),
+            ("00000d00-0000-1000-8000-00805f9b34fb", &[0x64, 0, 77]),
+        ];
+        assert_eq!(
+            decode(&[], svc, None),
+            json!([{"kind": "sensor", "title": "SwitchBot contact sensor",
+                    "rows": [["Battery", "77 %"]], "model": "SwitchBot Contact Sensor"}])
+        );
+    }
+
+    #[test]
+    fn negative_zero_prints_its_sign() {
+        let govee: &[u8] = &[0, 0x80, 0, 0, 50, 0];
+        assert_eq!(
+            decode(&[(0xEC88, govee)], &[], None),
+            json!([{"kind": "sensor", "title": "Govee thermometer",
+                    "rows": [["Temperature", "-0.0 °C"], ["Humidity", "0 %"], ["Battery", "50 %"]],
+                    "chip": "-0.0 °C · 0 %", "alert": false, "model": "Govee H507x/H51xx"}])
+        );
+    }
+
+    fn keys() -> impl Strategy<Value = String> {
+        prop_oneof![
+            prop::sample::select(vec![
+                0xFCD2_u16, 0xFFF6, 0xFEAA, 0xFD5A, 0xFE03, 0xFD6F, 0x181A, 0xFE95, 0xFDCD, 0xFD3D,
+                0x0D00,
+            ])
+            .prop_map(|u| format!("0000{u:04x}-0000-1000-8000-00805f9b34fb")),
+            "\\PC{0,40}",
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn arbitrary_adverts_decode_without_panicking(
+            mfg in prop::collection::vec((prop_oneof![
+                prop::sample::select(vec![0x004C_u16, 0x0006, 0x0171, 0x0499, 0x0702, 0x0969,
+                                          0x00DC, 0xEC88, 0x8801, 0x0001, 0x01C2]),
+                any::<u16>(),
+            ], prop::collection::vec(any::<u8>(), 0..32)), 0..4),
+            svc in prop::collection::vec((keys(), prop::collection::vec(any::<u8>(), 0..32)), 0..4),
+            name in prop::option::of(prop_oneof![
+                Just("sps".to_owned()), Just("TP357".to_owned()), Just("Aranet4".to_owned()),
+                Just("GVH5100".to_owned()), "\\PC{0,12}",
+            ]),
+        ) {
+            let mfg: Vec<(u16, &[u8])> = mfg.iter().map(|(k, v)| (*k, v.as_slice())).collect();
+            let svc: Vec<(&str, &[u8])> = svc.iter().map(|(k, v)| (k.as_str(), v.as_slice())).collect();
+            for block in decode_adv_state(&Advert {
+                manufacturer_data: &mfg,
+                service_data: &svc,
+                service_uuids: &["fe03"],
+                name: name.as_deref(),
+            }) {
+                prop_assert!(!block.title.is_empty());
+                prop_assert!(serde_json::to_value(&block).is_ok());
+            }
+        }
     }
 }

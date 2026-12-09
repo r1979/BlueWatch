@@ -64,7 +64,7 @@ fn json<T: serde::Serialize>(what: &str, v: &T) -> Result<String> {
 fn band_row(r: &Row<'_>) -> rusqlite::Result<RfBandRow> {
     Ok(RfBandRow {
         freq: r.get(0)?,
-        start: UtcMs::from_millis(r.get(1)?),
+        start: crate::utc(r.get(1)?)?,
         avg: r.get(2)?,
         max: r.get(3)?,
         n: count(r.get(4)?),
@@ -75,8 +75,8 @@ fn band_row(r: &Row<'_>) -> rusqlite::Result<RfBandRow> {
 fn band_event(r: &Row<'_>) -> rusqlite::Result<RfBandEvent> {
     Ok(RfBandEvent {
         freq: r.get(0)?,
-        started: UtcMs::from_millis(r.get(1)?),
-        ended: r.get::<_, Option<i64>>(2)?.map(UtcMs::from_millis),
+        started: crate::utc(r.get(1)?)?,
+        ended: crate::utc_opt(r.get(2)?)?,
         baseline: r.get(3)?,
         peak: r.get(4)?,
     })
@@ -161,7 +161,7 @@ impl Store {
                     .map_err(|_| Error::Corrupt(format!("rf_log {id} json")))?;
                 Ok(RfLogEntry {
                     id,
-                    at: UtcMs::from_millis(at),
+                    at: crate::utc(at)?,
                     model,
                     device_key,
                     rssi,
@@ -312,7 +312,7 @@ impl Store {
                     .map_err(|_| Error::Corrupt(format!("rf_readings {device_key} json")))?;
                 Ok(RfReading {
                     device_key,
-                    at: UtcMs::from_millis(at),
+                    at: crate::utc(at)?,
                     values,
                     rssi,
                 })
@@ -368,7 +368,7 @@ impl Store {
                     .ok_or_else(|| Error::Corrupt(format!("rf_hits category {cat:?}")))?;
                 Ok(RfHit {
                     key,
-                    at: UtcMs::from_millis(at),
+                    at: crate::utc(at)?,
                     cat,
                     info,
                 })

@@ -23,6 +23,13 @@ use sha2 as _;
 use thiserror as _;
 use zeroize as _;
 
+/// An instant from test data. Test data stays inside [`UtcMs`]'s range (ADR-028); a value
+/// outside it is a broken test and fails it.
+#[expect(clippy::unwrap_used, reason = "out-of-range test data is a test bug")]
+fn utc(ms: i64) -> UtcMs {
+    UtcMs::from_millis(ms).unwrap()
+}
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const MINUTE_MS: i64 = 60_000;
@@ -52,7 +59,7 @@ fn bounds(cutoff: i64, now: i64, step: i64) -> (Vec<UtcMs>, Vec<i64>) {
         .take(b.len() - 1)
         .map(|x| x.div_euclid(step))
         .collect();
-    (b.into_iter().map(UtcMs::from_millis).collect(), labels)
+    (b.into_iter().map(utc).collect(), labels)
 }
 
 /// `YYYY-MM-DD` of a day number since the epoch (H. Hinnant's civil-from-days).
@@ -78,12 +85,12 @@ fn query(
     let now = step["t"].as_i64().unwrap_or_default();
     let days = step["days"].as_i64().unwrap_or_default();
     let cutoff = now - days * DAY_MS;
-    let since = UtcMs::from_millis(cutoff);
+    let since = utc(cutoff);
     let mut newest_first = store.sightings(addr, since)?;
     newest_first.reverse();
     let recent = store.sightings(
         addr,
-        UtcMs::from_millis(now - step["minutes"].as_i64().unwrap_or_default() * MINUTE_MS),
+        utc(now - step["minutes"].as_i64().unwrap_or_default() * MINUTE_MS),
     )?;
 
     let (hb, hl) = bounds(cutoff, now, HOUR_MS);
@@ -115,9 +122,7 @@ fn query(
         .filter(|(b, _)| b.count > 0)
         .map(|(b, d)| json!([date(*d), b.count, b.avg_rssi]))
         .collect();
-    let export_since = step["export_days"]
-        .as_i64()
-        .map(|d| UtcMs::from_millis(now - d * DAY_MS));
+    let export_since = step["export_days"].as_i64().map(|d| utc(now - d * DAY_MS));
     let export: Vec<Value> = store
         .sightings_for_export(addresses, export_since)?
         .into_iter()
@@ -161,7 +166,7 @@ fn sightings_match_python() -> TestResult {
         for (i, step) in sc["steps"].as_array().into_iter().flatten().enumerate() {
             steps += 1;
             let addr = step["address"].as_str().unwrap_or_default();
-            let now = UtcMs::from_millis(step["t"].as_i64().unwrap_or_default());
+            let now = utc(step["t"].as_i64().unwrap_or_default());
             let days = || u32::try_from(step["days"].as_u64().unwrap_or_default());
             let (want, got) = match step["op"].as_str().unwrap_or_default() {
                 "upsert" => {
@@ -174,7 +179,7 @@ fn sightings_match_python() -> TestResult {
                     continue;
                 }
                 "cleanup" => {
-                    let before = UtcMs::from_millis(now.as_millis() - i64::from(days()?) * DAY_MS);
+                    let before = utc(now.as_millis() - i64::from(days()?) * DAY_MS);
                     (
                         step["result"].clone(),
                         json!(store.cleanup_old_sightings(before)?),

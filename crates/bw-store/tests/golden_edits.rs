@@ -21,6 +21,13 @@ use sha2 as _;
 use thiserror as _;
 use zeroize as _;
 
+/// An instant from test data. Test data stays inside [`UtcMs`]'s range (ADR-028); a value
+/// outside it is a broken test and fails it.
+#[expect(clippy::unwrap_used, reason = "out-of-range test data is a test bug")]
+fn utc(ms: i64) -> UtcMs {
+    UtcMs::from_millis(ms).unwrap()
+}
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const HOUR_MS: i64 = 3_600_000;
@@ -104,9 +111,7 @@ fn apply(
                 Some("always") => Some(NotifyOverride::Always),
                 Some("temp") => {
                     let h = step["hours"].as_i64().unwrap_or_default();
-                    Some(NotifyOverride::Until(UtcMs::from_millis(
-                        now.as_millis() + h * HOUR_MS,
-                    )))
+                    Some(NotifyOverride::Until(utc(now.as_millis() + h * HOUR_MS)))
                 }
                 _ => None,
             };
@@ -152,7 +157,7 @@ fn edits_match_python() -> TestResult {
         )?;
         for (i, step) in sc["steps"].as_array().into_iter().flatten().enumerate() {
             steps += 1;
-            let now = UtcMs::from_millis(step["t"].as_i64().unwrap_or_default());
+            let now = utc(step["t"].as_i64().unwrap_or_default());
             let result = apply(&store, step, now)?;
             let mut devices = Map::new();
             for addr in step["devices"].as_object().into_iter().flat_map(Map::keys) {

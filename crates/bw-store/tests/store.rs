@@ -11,9 +11,9 @@ use serde as _;
 use serde_json as _;
 use sha2 as _;
 use thiserror as _;
-use zeroize as _;
+use zeroize::Zeroizing;
 
-use bw_decode::rpa::Irk;
+use bw_decode::Irk;
 use bw_model::{
     AlertReason, Confidence, CrowdCounts, DeviceGroup, MeshLink, MeshNetwork, Settings, UtcMs,
 };
@@ -22,6 +22,13 @@ use bw_store::{
     Result, Store,
 };
 use rusqlite::params;
+
+/// An instant from test data. Test data stays inside [`UtcMs`]'s range (ADR-028); a value
+/// outside it is a broken test and fails it.
+#[expect(clippy::unwrap_used, reason = "out-of-range test data is a test bug")]
+fn utc(ms: i64) -> UtcMs {
+    UtcMs::from_millis(ms).unwrap()
+}
 
 fn key(b: u8) -> DbKey {
     DbKey::from_bytes([b; 32])
@@ -141,11 +148,15 @@ fn secrets_are_sealed_per_key() -> Result<()> {
 fn irk_keys_are_listed_refused_twice_and_deleted() -> Result<()> {
     let dir = tmp()?;
     let s = Store::open(dir.path().join("k.db"), &key(4), Options::default())?;
-    let irk = Irk::from_bytes([0x11; 16]);
-    let a = s.add_irk_key("phone", &irk, UtcMs::from_millis(5))?;
-    let b = s.add_irk_key("watch", &Irk::from_bytes([0x22; 16]), UtcMs::from_millis(6))?;
+    let irk = Irk::from_bytes(Zeroizing::new([0x11; 16]));
+    let a = s.add_irk_key("phone", &irk, utc(5))?;
+    let b = s.add_irk_key(
+        "watch",
+        &Irk::from_bytes(Zeroizing::new([0x22; 16])),
+        utc(6),
+    )?;
     assert!(matches!(
-        s.add_irk_key("again", &irk, UtcMs::EPOCH),
+        s.add_irk_key("again", &irk, UtcMs::MIN),
         Err(Error::DuplicateIrk)
     ));
     let keys = s.irk_keys()?;
@@ -155,7 +166,7 @@ fn irk_keys_are_listed_refused_twice_and_deleted() -> Result<()> {
             .collect::<Vec<_>>(),
         [(b, "watch"), (a, "phone")]
     );
-    assert_eq!(keys.last().map(|k| k.created), Some(UtcMs::from_millis(5)));
+    assert_eq!(keys.last().map(|k| k.created), Some(utc(5)));
     s.delete_irk_key(b)?;
     assert_eq!(s.irk_keys()?.len(), 1);
     Ok(())
@@ -171,15 +182,12 @@ fn upsert_counts_sightings_and_reads_back() -> Result<()> {
         rssi: Some(-50),
         ..Observation::default()
     };
-    let (d, new) = s.upsert_device(obs(), UtcMs::from_millis(1_000))?;
+    let (d, new) = s.upsert_device(obs(), utc(1_000))?;
     assert!(new);
     assert_eq!(d.total_sightings, 1);
-    let (d, new) = s.upsert_device(obs(), UtcMs::from_millis(2_000))?;
+    let (d, new) = s.upsert_device(obs(), utc(2_000))?;
     assert!(!new);
-    assert_eq!(
-        (d.total_sightings, d.last_seen),
-        (2, Some(UtcMs::from_millis(2_000)))
-    );
+    assert_eq!((d.total_sightings, d.last_seen), (2, Some(utc(2_000))));
     let hours: i64 =
         s.read(|c| Ok(c.query_row("SELECT count(*) FROM hourly_seen", [], |r| r.get(0))?))?;
     assert_eq!(hours, 1);
@@ -191,7 +199,7 @@ fn edits_refuse_bad_input_and_forget_keeps_history() -> Result<()> {
     let dir = tmp()?;
     let s = Store::open(dir.path().join("e.db"), &key(6), Options::default())?;
     let a = "00:11:22:33:44:66";
-    let now = UtcMs::from_millis(10 * 86_400_000);
+    let now = utc(10 * 86_400_000);
     assert!(matches!(
         s.merge_devices_into_identity(&[], "x", now),
         Err(Error::Invalid(_))
@@ -210,7 +218,7 @@ fn edits_refuse_bad_input_and_forget_keeps_history() -> Result<()> {
             address: a.into(),
             ..Observation::default()
         },
-        UtcMs::from_millis(1),
+        utc(1),
     )?;
     assert!(matches!(
         s.set_device_group(a, Some(99)),
@@ -246,14 +254,9 @@ fn sighting_buckets_check_bounds() -> Result<()> {
             rssi,
             ..Observation::default()
         };
-        s.upsert_device(obs, UtcMs::from_millis(t))?;
+        s.upsert_device(obs, utc(t))?;
     }
-    let b = |v: &[i64]| {
-        v.iter()
-            .copied()
-            .map(UtcMs::from_millis)
-            .collect::<Vec<_>>()
-    };
+    let b = |v: &[i64]| v.iter().copied().map(utc).collect::<Vec<_>>();
     assert!(matches!(
         s.sighting_buckets(a, &b(&[5, 5])),
         Err(Error::Invalid(_))
@@ -273,7 +276,7 @@ fn sighting_buckets_check_bounds() -> Result<()> {
     );
     assert_eq!(s.last_rssi(a)?, None);
     assert_eq!(s.last_rssi("nobody")?, None);
-    assert!(s.sightings("nobody", UtcMs::EPOCH)?.is_empty());
+    assert!(s.sightings("nobody", UtcMs::MIN)?.is_empty());
     Ok(())
 }
 
@@ -290,20 +293,20 @@ fn device_search_takes_wildcards_literally_and_pages_clamp() -> Result<()> {
             name: Some(name.into()),
             ..Observation::default()
         };
-        s.upsert_device(obs, UtcMs::from_millis(1))?;
+        s.upsert_device(obs, utc(1))?;
     }
     let q = DeviceQuery {
         search: Some("0%".into()),
         ..DeviceQuery::default()
     };
-    let (rows, total) = s.devices_page(&q, 0, 0, UtcMs::from_millis(2))?;
+    let (rows, total) = s.devices_page(&q, 0, 0, utc(2))?;
     assert_eq!((rows.len(), total), (1, 1));
     assert_eq!(
         rows.first().map(|r| r.device.address.as_str()),
         Some("00:11:22:33:44:01")
     );
     assert_eq!(s.search_devices(Some("0_"), None, None)?.len(), 0);
-    let (rows, total) = s.devices_page(&DeviceQuery::default(), 9, 1, UtcMs::from_millis(2))?;
+    let (rows, total) = s.devices_page(&DeviceQuery::default(), 9, 1, utc(2))?;
     assert_eq!((rows.len(), total), (0, 2));
     Ok(())
 }
@@ -318,14 +321,9 @@ fn stats_buckets_check_bounds() -> Result<()> {
             address: a.into(),
             ..Observation::default()
         },
-        UtcMs::from_millis(3_600_000),
+        utc(3_600_000),
     )?;
-    let b = |v: &[i64]| {
-        v.iter()
-            .copied()
-            .map(UtcMs::from_millis)
-            .collect::<Vec<_>>()
-    };
+    let b = |v: &[i64]| v.iter().copied().map(utc).collect::<Vec<_>>();
     assert!(matches!(
         s.presence_buckets(&b(&[2, 1])),
         Err(Error::Invalid(_))
@@ -364,7 +362,7 @@ fn stats_buckets_check_bounds() -> Result<()> {
 fn secrets_settings_and_group_rules() -> Result<()> {
     let dir = tmp()?;
     let s = Store::open(dir.path().join("c.db"), &key(10), Options::default())?;
-    let now = UtcMs::from_millis(42);
+    let now = utc(42);
     assert_eq!(s.secret("ntfy_token")?, None);
     s.set_secret("ntfy_token", b"tk_live", now)?;
     s.set_secret("wigle_token", b"other", now)?;
@@ -456,7 +454,7 @@ fn secrets_settings_and_group_rules() -> Result<()> {
 fn crowd_peaks_and_alert_groups() -> Result<()> {
     let dir = tmp()?;
     let s = Store::open(dir.path().join("p.db"), &key(11), Options::default())?;
-    let m = |v: i64| UtcMs::from_millis(v * 600_000);
+    let m = |v: i64| utc(v * 600_000);
     let c = |people| CrowdCounts {
         people,
         devices: 1,
@@ -503,7 +501,7 @@ fn crowd_peaks_and_alert_groups() -> Result<()> {
 fn mesh_refusals_and_empty_inputs() -> Result<()> {
     let dir = tmp()?;
     let s = Store::open(dir.path().join("m.db"), &key(12), Options::default())?;
-    let now = UtcMs::from_millis(1_000_000);
+    let now = utc(1_000_000);
     let link = MeshLink {
         network: MeshNetwork::Meshcore,
         a: "b".into(),
@@ -530,7 +528,7 @@ fn mesh_refusals_and_empty_inputs() -> Result<()> {
         Ok(())
     })?;
     assert!(matches!(
-        s.mesh_hit_times(UtcMs::EPOCH),
+        s.mesh_hit_times(UtcMs::MIN),
         Err(Error::Corrupt(_))
     ));
     Ok(())

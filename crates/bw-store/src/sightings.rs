@@ -58,8 +58,7 @@ fn bucket_sightings(c: &Connection, ids: &[i64], bounds: &[UtcMs]) -> Result<Vec
     for id in ids {
         let mut rows = st.query(params![id, first.as_millis(), last.as_millis()])?;
         while let Some(r) = rows.next()? {
-            let Some(slot) =
-                bucket_of(bounds, UtcMs::from_millis(r.get(0)?)).and_then(|i| acc.get_mut(i))
+            let Some(slot) = bucket_of(bounds, crate::utc(r.get(0)?)?).and_then(|i| acc.get_mut(i))
             else {
                 continue;
             };
@@ -109,7 +108,7 @@ impl Store {
                 "SELECT at_ms, rssi FROM sightings WHERE device_id = ?1 AND at_ms > ?2 ORDER BY at_ms, id",
             )?;
             let rows = st.query_map(params![id, since.as_millis()], |r| {
-                Ok(Sighting { at: UtcMs::from_millis(r.get(0)?), rssi: r.get(1)? })
+                Ok(Sighting { at: crate::utc(r.get(0)?)?, rssi: r.get(1)? })
             })?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
@@ -199,7 +198,7 @@ impl Store {
             for a in sorted {
                 let rows = st.query_map(params![a, since], |r| {
                     Ok(Sighting {
-                        at: UtcMs::from_millis(r.get(0)?),
+                        at: crate::utc(r.get(0)?)?,
                         rssi: r.get(1)?,
                     })
                 })?;
@@ -217,10 +216,10 @@ impl Store {
     /// [`Error::Sql`].
     pub fn oldest_sighting(&self) -> Result<Option<UtcMs>> {
         self.read(|c| {
-            Ok(c.query_row("SELECT min(at_ms) FROM sightings", [], |r| {
+            let v = c.query_row("SELECT min(at_ms) FROM sightings", [], |r| {
                 r.get::<_, Option<i64>>(0)
-            })?
-            .map(UtcMs::from_millis))
+            })?;
+            Ok(crate::utc_opt(v)?)
         })
     }
 
@@ -233,7 +232,7 @@ impl Store {
             let mut st = c.prepare_cached(
                 "SELECT address, last_seen_ms FROM devices WHERE last_seen_ms IS NOT NULL ORDER BY address",
             )?;
-            let rows = st.query_map([], |r| Ok((r.get(0)?, UtcMs::from_millis(r.get(1)?))))?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, crate::utc(r.get(1)?)?)))?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
     }

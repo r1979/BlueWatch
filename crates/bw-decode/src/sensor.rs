@@ -1,43 +1,36 @@
-//! Live readings from BLE sensors that put them in their advertisements: thermometers,
-//! air-quality meters, plant sensors, a toothbrush and a beer hydrometer. Heard, never
-//! asked for.
+//! Live readings from BLE sensors that put them in their advertisements. Port of 2.1
+//! `sensordecode.py` (parity: `tests/golden/advdecode.jsonl`, which reaches every model).
 //!
-//! Port of Python 2.1 `sensordecode.py`. Layouts come from each maker's published format
-//! or the open firmware that defines it (Ruuvi RAWv1/RAWv2, ATC1441/pvvx, Xiaomi
-//! MiBeacon unencrypted objects, Govee, Qingping FDCD TLVs, SwitchBot BLE API, Inkbird,
-//! ThermoPro, Aranet4, Oral-B, Tilt). Encrypted payloads are left alone. Theengs' GPL
-//! decoders are not used.
+//! Layouts are the makers' published formats (Ruuvi, ATC1441/pvvx, Xiaomi `MiBeacon`, Govee,
+//! Qingping, `SwitchBot`, Inkbird, `ThermoPro`, Aranet4, Oral-B, Tilt). Encrypted payloads are
+//! left alone. Float maths and formatting follow 2.1 operation for operation, so every printed
+//! value matches.
 
-#![expect(
-    clippy::many_single_char_names,
-    reason = "byte layouts read clearest with the field letters the format docs use"
-)]
+use crate::adv::{Advert, Block, BlockKind};
+use crate::py::{arr, i16be, i16le, is_decimal, is_space, u16be, u16le};
 
-use crate::adv::Advert;
-use crate::bytes::{arr, be_i16, be_u16, le_i16, le_u16, u8_at};
-use bw_model::AdvBlock;
-
-const SENSOR_KIND: &str = "sensor";
 const COMPANY_ID_RUUVI: u16 = 0x0499;
-const COMPANY_ID_ARANET: u16 = 0x0702; // SAF Tehnika
-const COMPANY_ID_SWITCHBOT: u16 = 0x0969; // Woan Technology
-const COMPANY_ID_PG: u16 = 0x00DC; // Procter & Gamble (Oral-B)
-const GOVEE_KEY: u16 = 0xEC88; // not a SIG id: Govee's own marker
+const COMPANY_ID_ARANET: u16 = 0x0702;
+const COMPANY_ID_SWITCHBOT: u16 = 0x0969;
+const COMPANY_ID_PG: u16 = 0x00DC;
+const GOVEE_KEY: u16 = 0xEC88;
 const GOVEE_H5179_KEY: u16 = 0x8801;
 
-/// A sensor block; rows whose value is `None` are dropped, as in 2.1.
+type Rows = Vec<(&'static str, Option<String>)>;
+
+/// A sensor block; rows without a value are left out, a chip never alerts.
 fn block(
     title: impl Into<String>,
-    rows: Vec<(&str, Option<String>)>,
+    rows: Rows,
     chip: Option<String>,
     model: Option<String>,
-) -> AdvBlock {
+) -> Block {
     let rows = rows
         .into_iter()
         .filter_map(|(k, v)| v.map(|v| [k.to_owned(), v]))
         .collect();
-    let mut b = AdvBlock::new(SENSOR_KIND, title, rows).with_chip(chip, false);
-    b.model = model;
+    let mut b = Block::new(BlockKind::Sensor, title, rows).chip(chip, false);
+    b.model = model.filter(|m| !m.is_empty());
     b
 }
 
@@ -49,17 +42,15 @@ fn pct(v: Option<f64>) -> Option<String> {
     v.map(|v| format!("{v:.0} %"))
 }
 
-fn chip(temp: Option<f64>, hum: Option<f64>, extra: Option<&str>) -> Option<String> {
-    let mut parts = Vec::new();
-    if let Some(t) = temp {
-        parts.push(format!("{t:.1} °C"));
-    }
-    if let Some(h) = hum {
-        parts.push(format!("{h:.0} %"));
-    }
-    if let Some(e) = extra.filter(|e| !e.is_empty()) {
-        parts.push(e.to_owned());
-    }
+fn chip(temp: Option<f64>, hum: Option<f64>, extra: Option<String>) -> Option<String> {
+    let parts: Vec<String> = [
+        temp.map(|t| format!("{t:.1} °C")),
+        hum.map(|h| format!("{h:.0} %")),
+        extra.filter(|e| !e.is_empty()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
@@ -68,29 +59,34 @@ fn sane(temp: Option<f64>, hum: Option<f64>) -> bool {
         && hum.is_none_or(|h| (0.0..=100.0).contains(&h))
 }
 
-/// A thermometer/hygrometer block, or `None` when the reading is out of range.
-fn climate(
-    title: &str,
-    temp: Option<f64>,
+struct Climate {
+    title: &'static str,
+    temp: f64,
     hum: Option<f64>,
     battery: Option<f64>,
     volt: Option<f64>,
-    model: &str,
-) -> Option<AdvBlock> {
-    if !sane(temp, hum) {
+    model: String,
+}
+
+fn climate(c: Climate) -> Option<Block> {
+    if !sane(Some(c.temp), c.hum) {
         return None;
     }
-    let rows = vec![
-        ("Temperature", celsius(temp)),
-        ("Humidity", pct(hum)),
-        ("Battery", pct(battery)),
-        ("Battery voltage", volt.map(|v| format!("{v:.2} V"))),
+    let mut rows: Rows = vec![
+        ("Temperature", celsius(Some(c.temp))),
+        ("Humidity", pct(c.hum)),
     ];
+    if c.battery.is_some() {
+        rows.push(("Battery", pct(c.battery)));
+    }
+    if let Some(v) = c.volt {
+        rows.push(("Battery voltage", Some(format!("{v:.2} V"))));
+    }
     Some(block(
-        title,
+        c.title,
         rows,
-        chip(temp, hum, None),
-        Some(model.to_owned()),
+        chip(Some(c.temp), c.hum, None),
+        Some(c.model),
     ))
 }
 
@@ -98,16 +94,41 @@ fn f(v: impl Into<f64>) -> f64 {
     v.into()
 }
 
-// --- Ruuvi (manufacturer 0x0499) ------------------------------------------------------------
+/// Every sensor block this advertisement carries, in 2.1's order.
+pub(crate) fn decode_sensors(adv: &Advert<'_>) -> Vec<Block> {
+    let mut out = Vec::new();
+    out.extend(adv.mfg(COMPANY_ID_RUUVI).and_then(decode_ruuvi));
+    out.extend(adv.service(0x181A).and_then(decode_atc));
+    out.extend(adv.service(0xFE95).and_then(decode_mibeacon));
+    out.extend(adv.service(0xFDCD).and_then(decode_qingping));
+    let switchbot = adv
+        .service(0xFD3D)
+        .filter(|s| !s.is_empty())
+        .or_else(|| adv.service(0x0D00));
+    if let Some(sd) = switchbot.filter(|s| !s.is_empty()) {
+        out.extend(decode_switchbot(sd, adv.mfg(COMPANY_ID_SWITCHBOT)));
+    }
+    out.extend(decode_govee(adv));
+    out.extend(decode_inkbird(adv));
+    out.extend(decode_thermopro(adv));
+    out.extend(
+        adv.mfg(COMPANY_ID_ARANET)
+            .and_then(|p| decode_aranet4(p, adv.name())),
+    );
+    out.extend(adv.mfg(COMPANY_ID_PG).and_then(decode_oralb));
+    out
+}
 
-fn decode_ruuvi(p: &[u8]) -> Option<AdvBlock> {
-    match u8_at(p, 0)? {
+// --- Ruuvi (manufacturer 0x0499) ----------------------------------------------------------
+
+fn decode_ruuvi(p: &[u8]) -> Option<Block> {
+    match *p.first()? {
         5 if p.len() >= 18 => {
-            let t = be_i16(p, 1)?;
-            let h = be_u16(p, 3)?;
-            let pr = be_u16(p, 5)?;
-            let power = be_u16(p, 13)?;
-            let moves = u8_at(p, 15)?;
+            let t = i16be(p, 1)?;
+            let h = u16be(p, 3)?;
+            let pr = u16be(p, 5)?;
+            let power = u16be(p, 13)?;
+            let moves = *p.get(15)?;
             let temp = (t != i16::MIN).then(|| f(t) * 0.005);
             let hum = (h != 0xFFFF).then(|| f(h) * 0.0025);
             let press = (pr != 0xFFFF).then(|| (f(pr) + 50000.0) / 100.0);
@@ -118,28 +139,32 @@ fn decode_ruuvi(p: &[u8]) -> Option<AdvBlock> {
             let rows = vec![
                 ("Temperature", celsius(temp)),
                 ("Humidity", pct(hum)),
-                ("Pressure", press.map(|v| format!("{v:.1} hPa"))),
-                ("Battery voltage", volt.map(|v| format!("{v:.2} V"))),
+                (
+                    "Pressure",
+                    press.filter(|p| *p != 0.0).map(|p| format!("{p:.1} hPa")),
+                ),
+                (
+                    "Battery voltage",
+                    volt.filter(|v| *v != 0.0).map(|v| format!("{v:.2} V")),
+                ),
                 ("Movements", (moves != 0xFF).then(|| moves.to_string())),
             ];
             Some(block(
                 "Ruuvi tag",
                 rows,
                 chip(temp, hum, None),
-                Some("RuuviTag".to_owned()),
+                Some("RuuviTag".into()),
             ))
         }
         3 if p.len() >= 14 => {
-            let [_, h, t_whole, t_frac] = arr::<4>(p, 0)?;
-            let hum = f(h) * 0.5;
-            let magnitude = f(t_whole & 0x7F) + f(t_frac) / 100.0;
-            let temp = if t_whole & 0x80 != 0 {
-                -magnitude
-            } else {
-                magnitude
-            };
-            let press = (f(be_u16(p, 4)?) + 50000.0) / 100.0;
-            let volt = f(be_u16(p, 12)?) / 1000.0;
+            let [_, hum, whole, frac] = arr::<4>(p, 0)?;
+            let hum = f(hum) * 0.5;
+            let mut temp = f(whole & 0x7F) + f(frac) / 100.0;
+            if whole & 0x80 != 0 {
+                temp = -temp;
+            }
+            let press = (f(u16be(p, 4)?) + 50000.0) / 100.0;
+            let volt = f(u16be(p, 12)?) / 1000.0;
             if !sane(Some(temp), Some(hum)) {
                 return None;
             }
@@ -153,47 +178,34 @@ fn decode_ruuvi(p: &[u8]) -> Option<AdvBlock> {
                 "Ruuvi tag",
                 rows,
                 chip(Some(temp), Some(hum), None),
-                Some("RuuviTag".to_owned()),
+                Some("RuuviTag".into()),
             ))
         }
         _ => None,
     }
 }
 
-// --- Xiaomi thermometers on ATC1441 / pvvx firmware (service data 0x181A) -------------------
+// --- Xiaomi thermometers on ATC1441 / pvvx firmware (service data 0x181A) -----------------
 
-const LYWSD03MMC_CUSTOM: &str = "Xiaomi LYWSD03MMC (custom firmware)";
-
-fn decode_atc(p: &[u8]) -> Option<AdvBlock> {
+fn decode_atc(p: &[u8]) -> Option<Block> {
+    let model = "Xiaomi LYWSD03MMC (custom firmware)".to_owned();
     match p.len() {
-        15 | 16 => {
-            // pvvx custom format, little-endian.
-            let t = le_i16(p, 6)?;
-            let h = le_u16(p, 8)?;
-            let mv = le_u16(p, 10)?;
-            let batt = u8_at(p, 12)?;
-            climate(
-                "Thermometer (pvvx firmware)",
-                Some(f(t) / 100.0),
-                Some(f(h) / 100.0),
-                Some(f(batt)),
-                Some(f(mv) / 1000.0),
-                LYWSD03MMC_CUSTOM,
-            )
-        }
-        13 => {
-            // ATC1441 format, big-endian.
-            let t = be_i16(p, 6)?;
-            let mv = be_u16(p, 10)?;
-            climate(
-                "Thermometer (ATC firmware)",
-                Some(f(t) / 10.0),
-                Some(f(u8_at(p, 8)?)),
-                Some(f(u8_at(p, 9)?)),
-                Some(f(mv) / 1000.0),
-                LYWSD03MMC_CUSTOM,
-            )
-        }
+        15 | 16 => climate(Climate {
+            title: "Thermometer (pvvx firmware)",
+            temp: f(i16le(p, 6)?) / 100.0,
+            hum: Some(f(u16le(p, 8)?) / 100.0),
+            battery: Some(f(*p.get(12)?)),
+            volt: Some(f(u16le(p, 10)?) / 1000.0),
+            model,
+        }),
+        13 => climate(Climate {
+            title: "Thermometer (ATC firmware)",
+            temp: f(i16be(p, 6)?) / 10.0,
+            hum: Some(f(*p.get(8)?)),
+            battery: Some(f(*p.get(9)?)),
+            volt: Some(f(u16be(p, 10)?) / 1000.0),
+            model,
+        }),
         _ => None,
     }
 }
@@ -215,383 +227,345 @@ fn mibeacon_product(id: u16) -> Option<&'static str> {
     })
 }
 
-fn decode_mibeacon(p: &[u8]) -> Option<AdvBlock> {
-    if p.len() < 5 {
+fn decode_mibeacon(data: &[u8]) -> Option<Block> {
+    if data.len() < 5 {
         return None;
     }
-    let ctrl = le_u16(p, 0)?;
-    let product = le_u16(p, 2)?;
+    let ctrl = u16le(data, 0)?;
+    let product = u16le(data, 2)?;
     if ctrl & 0x0008 != 0 || ctrl & 0x0040 == 0 {
         return None; // encrypted, or no object in this packet
     }
-    let mut i = 5usize;
+    let mut at: usize = 5;
     if ctrl & 0x0010 != 0 {
-        i = i.checked_add(6)?;
+        at = at.checked_add(6)?;
     }
     if ctrl & 0x0020 != 0 {
-        let cap = u8_at(p, i)?;
-        i = i.checked_add(1)?;
-        if cap & 0x20 != 0 {
-            i = i.checked_add(2)?;
-        }
+        let &cap = data.get(at)?;
+        at = at.checked_add(if cap & 0x20 != 0 { 3 } else { 1 })?;
     }
-    let (mut temp, mut hum) = (None, None);
-    let mut extra: Vec<(&str, Option<String>)> = Vec::new();
-    while i.checked_add(3)? <= p.len() {
-        let oid = le_u16(p, i)?;
-        let n = usize::from(u8_at(p, i.checked_add(2)?)?);
-        let start = i.checked_add(3)?;
-        let end = start.checked_add(n)?;
-        i = end;
-        let Some(v) = p.get(start..end) else { break };
-        match (oid, n) {
-            (0x1004, 2) => temp = Some(f(le_i16(v, 0)?) / 10.0),
-            (0x1006, 2) => hum = Some(f(le_u16(v, 0)?) / 10.0),
+    let (mut temp, mut hum, mut rows): (Option<f64>, Option<f64>, Rows) = (None, None, Vec::new());
+    let mut rest = data.get(at..).unwrap_or_default();
+    while let [lo, hi, len, tail @ ..] = rest {
+        let Some((value, after)) = tail.split_at_checked(usize::from(*len)) else {
+            break;
+        };
+        rest = after;
+        match (u16::from_le_bytes([*lo, *hi]), value.len()) {
+            (0x1004, 2) => temp = Some(f(i16le(value, 0)?) / 10.0),
+            (0x1006, 2) => hum = Some(f(u16le(value, 0)?) / 10.0),
             (0x100D, 4) => {
-                temp = Some(f(le_i16(v, 0)?) / 10.0);
-                hum = Some(f(le_u16(v, 2)?) / 10.0);
+                temp = Some(f(i16le(value, 0)?) / 10.0);
+                hum = Some(f(u16le(value, 2)?) / 10.0);
             }
-            (0x100A, 1..) => extra.push(("Battery", pct(Some(f(u8_at(v, 0)?))))),
+            (0x100A, 1..) => rows.push(("Battery", pct(value.first().map(|b| f(*b))))),
             (0x1007, 3) => {
-                let [a, b, c] = arr::<3>(v, 0)?;
-                let lux = u32::from_le_bytes([a, b, c, 0]);
-                extra.push(("Light", Some(format!("{lux} lx"))));
+                let [b0, b1, b2] = arr(value, 0)?;
+                let lux = u32::from_le_bytes([b0, b1, b2, 0]);
+                rows.push(("Light", Some(format!("{lux} lx"))));
             }
-            (0x1008, 1) => extra.push(("Soil moisture", pct(Some(f(u8_at(v, 0)?))))),
-            (0x1009, 2) => extra.push(("Soil fertility", Some(format!("{} µS/cm", le_u16(v, 0)?)))),
+            (0x1008, 1) => rows.push(("Soil moisture", pct(value.first().map(|b| f(*b))))),
+            (0x1009, 2) => rows.push((
+                "Soil fertility",
+                Some(format!("{} µS/cm", u16le(value, 0)?)),
+            )),
             (0x1010, 2) => {
-                extra.push((
-                    "Formaldehyde",
-                    Some(format!("{:.2} mg/m³", f(le_u16(v, 0)?) / 100.0)),
-                ));
+                let mg = f(u16le(value, 0)?) / 100.0;
+                rows.push(("Formaldehyde", Some(format!("{mg:.2} mg/m³"))));
             }
             _ => {}
         }
     }
-    if temp.is_none() && hum.is_none() && extra.is_empty() {
-        return None;
-    }
-    if !sane(temp, hum) {
+    if temp.is_none() && hum.is_none() && rows.is_empty() || !sane(temp, hum) {
         return None;
     }
     let name = mibeacon_product(product);
-    let soil = extra
+    let soil = rows
         .iter()
-        .find(|(k, _)| *k == "Soil moisture")
-        .and_then(|(_, v)| v.as_ref())
-        .map(|v| format!("soil {v}"));
-    let chip_text = chip(temp, hum, soil.as_deref());
-    let mut rows = vec![("Temperature", celsius(temp)), ("Humidity", pct(hum))];
-    rows.extend(extra);
-    rows.push(("Product id", Some(format!("0x{product:04X}"))));
+        .find(|(label, _)| *label == "Soil moisture")
+        .and_then(|(_, value)| value.clone());
+    let mut out: Rows = vec![("Temperature", celsius(temp)), ("Humidity", pct(hum))];
+    out.extend(rows);
+    out.push(("Product id", Some(format!("0x{product:04X}"))));
     Some(block(
         name.unwrap_or("Xiaomi sensor"),
-        rows,
-        chip_text,
+        out,
+        chip(temp, hum, soil.map(|soil| format!("soil {soil}"))),
         name.map(str::to_owned),
     ))
 }
 
 // --- Govee ----------------------------------------------------------------------------------
 
-/// 24-bit big-endian packed temperature and humidity.
+/// Temperature and humidity packed in three big-endian bytes.
 fn govee_packed(b: [u8; 3]) -> (f64, f64) {
-    let [x, y, z] = b;
-    let v = u32::from_be_bytes([0, x, y, z]);
-    let neg = v & 0x80_0000 != 0;
-    let v = v & 0x7F_FFFF;
-    let temp = f(v / 1000) / 10.0;
-    (if neg { -temp } else { temp }, f(v % 1000) / 10.0)
+    let v = u32::from_be_bytes([0, b[0], b[1], b[2]]);
+    let magnitude = v & 0x7F_FFFF;
+    let temp = f(magnitude / 1000) / 10.0;
+    let hum = f(magnitude % 1000) / 10.0;
+    (if v & 0x80_0000 != 0 { -temp } else { temp }, hum)
 }
 
-fn decode_govee(adv: &Advert<'_>) -> Option<AdvBlock> {
-    if let Some(p) = adv.manufacturer(GOVEE_KEY) {
-        if p.len() == 9 && u8_at(p, 0)? == 0x00 {
-            // H5074
-            let t = le_i16(p, 1)?;
-            let h = le_u16(p, 3)?;
-            return climate(
-                "Govee thermometer",
-                Some(f(t) / 100.0),
-                Some(f(h) / 100.0),
-                Some(f(u8_at(p, 5)?)),
-                None,
+fn govee(temp: f64, hum: f64, battery: u8, model: &str) -> Option<Block> {
+    climate(Climate {
+        title: "Govee thermometer",
+        temp,
+        hum: Some(hum),
+        battery: Some(f(battery)),
+        volt: None,
+        model: model.to_owned(),
+    })
+}
+
+fn decode_govee(adv: &Advert<'_>) -> Option<Block> {
+    if let Some(p) = adv.mfg(GOVEE_KEY) {
+        if let [0x00, t0, t1, h0, h1, battery, _, _, _] = *p {
+            let t = f(i16::from_le_bytes([t0, t1])) / 100.0;
+            return govee(
+                t,
+                f(u16::from_le_bytes([h0, h1])) / 100.0,
+                battery,
                 "Govee H5074",
             );
         }
-        if matches!(p.len(), 6 | 7) && u8_at(p, 0)? == 0x00 {
-            // H5072/H5075/H5101/H5102/H5174/H5177
-            let (temp, hum) = govee_packed(arr(p, 1)?);
-            let batt = f(u8_at(p, 4)? & 0x7F);
-            return climate(
-                "Govee thermometer",
-                Some(temp),
-                Some(hum),
-                Some(batt),
-                None,
-                "Govee H507x/H51xx",
-            );
+        if let [0x00, a, b, c, battery, ..] = *p
+            && matches!(p.len(), 6 | 7)
+        {
+            let (temp, hum) = govee_packed([a, b, c]);
+            return govee(temp, hum, battery & 0x7F, "Govee H507x/H51xx");
         }
     }
-    if let Some(p) = adv.manufacturer(GOVEE_H5179_KEY).filter(|p| p.len() >= 9) {
-        let t = le_i16(p, 4)?;
-        let h = le_u16(p, 6)?;
-        return climate(
-            "Govee thermometer",
-            Some(f(t) / 100.0),
-            Some(f(h) / 100.0),
-            Some(f(u8_at(p, 8)?)),
-            None,
-            "Govee H5179",
-        );
+    if let Some(p) = adv.mfg(GOVEE_H5179_KEY)
+        && p.len() >= 9
+    {
+        let t = f(i16le(p, 4)?) / 100.0;
+        return govee(t, f(u16le(p, 6)?) / 100.0, *p.get(8)?, "Govee H5179");
     }
-    let name = adv
-        .name
-        .filter(|n| n.starts_with("GVH51") || n.starts_with("Govee_H51"));
-    if let (Some(p), Some(_)) = (adv.manufacturer(0x0001).filter(|p| p.len() >= 6), name) {
+    if let Some(p) = adv.mfg(0x0001)
+        && let Some(name) = adv.name()
+        && (name.starts_with("GVH51") || name.starts_with("Govee_H51"))
+        && p.len() >= 6
+    {
         let (temp, hum) = govee_packed(arr(p, 2)?);
-        let batt = f(u8_at(p, 5)? & 0x7F);
-        return climate(
-            "Govee thermometer",
-            Some(temp),
-            Some(hum),
-            Some(batt),
-            None,
-            "Govee H51xx",
-        );
+        return govee(temp, hum, p.get(5)? & 0x7F, "Govee H51xx");
     }
     None
 }
 
-// --- Qingping (service data 0xFDCD) ---------------------------------------------------------
+// --- Qingping (service data 0xFDCD) ----------------------------------------------------------
 
-fn decode_qingping(p: &[u8]) -> Option<AdvBlock> {
-    if p.len() < 10 {
+fn decode_qingping(data: &[u8]) -> Option<Block> {
+    if data.len() < 10 {
         return None;
     }
-    let (mut i, mut temp, mut hum) = (8usize, None, None);
-    let mut extra: Vec<(&str, Option<String>)> = Vec::new();
-    while i.checked_add(2)? <= p.len() {
-        let t = u8_at(p, i)?;
-        let n = usize::from(u8_at(p, i.checked_add(1)?)?);
-        let start = i.checked_add(2)?;
-        let end = start.checked_add(n)?;
-        i = end;
-        let Some(v) = p.get(start..end) else { break };
-        match (t, n) {
+    let (mut temp, mut hum, mut rows): (Option<f64>, Option<f64>, Rows) = (None, None, Vec::new());
+    let mut rest = data.get(8..)?;
+    while let [tag, len, tail @ ..] = rest {
+        let Some((value, after)) = tail.split_at_checked(usize::from(*len)) else {
+            break;
+        };
+        rest = after;
+        match (*tag, value.len()) {
             (0x01, 4) => {
-                temp = Some(f(le_i16(v, 0)?) / 10.0);
-                hum = Some(f(le_u16(v, 2)?) / 10.0);
+                temp = Some(f(i16le(value, 0)?) / 10.0);
+                hum = Some(f(u16le(value, 2)?) / 10.0);
             }
-            (0x02, 1) => extra.push(("Battery", pct(Some(f(u8_at(v, 0)?))))),
-            (0x07, 2) => extra.push((
-                "Pressure",
-                Some(format!("{:.1} hPa", f(le_u16(v, 0)?) / 10.0)),
-            )),
+            (0x02, 1) => rows.push(("Battery", pct(value.first().map(|b| f(*b))))),
+            (0x07, 2) => {
+                let hpa = f(u16le(value, 0)?) / 10.0;
+                rows.push(("Pressure", Some(format!("{hpa:.1} hPa"))));
+            }
             (0x12, 4) => {
-                extra.push(("PM2.5", Some(format!("{} µg/m³", le_u16(v, 0)?))));
-                extra.push(("PM10", Some(format!("{} µg/m³", le_u16(v, 2)?))));
+                rows.push(("PM2.5", Some(format!("{} µg/m³", u16le(value, 0)?))));
+                rows.push(("PM10", Some(format!("{} µg/m³", u16le(value, 2)?))));
             }
-            (0x13, 2) => extra.push(("CO2", Some(format!("{} ppm", le_u16(v, 0)?)))),
+            (0x13, 2) => rows.push(("CO2", Some(format!("{} ppm", u16le(value, 0)?)))),
             _ => {}
         }
     }
-    if temp.is_none() && extra.is_empty() {
+    if temp.is_none() && rows.is_empty() || !sane(temp, hum) {
         return None;
     }
-    if !sane(temp, hum) {
-        return None;
-    }
-    let co2 = extra
+    let co2 = rows
         .iter()
-        .find(|(k, _)| *k == "CO2")
-        .and_then(|(_, v)| v.clone());
-    let chip_text = chip(temp, hum, co2.as_deref());
-    let mut rows = vec![("Temperature", celsius(temp)), ("Humidity", pct(hum))];
-    rows.extend(extra);
+        .find(|(label, _)| *label == "CO2")
+        .and_then(|(_, value)| value.clone());
+    let mut out: Rows = vec![("Temperature", celsius(temp)), ("Humidity", pct(hum))];
+    out.extend(rows);
     Some(block(
         "Qingping sensor",
-        rows,
-        chip_text,
-        Some("Qingping".to_owned()),
+        out,
+        chip(temp, hum, co2),
+        Some("Qingping".into()),
     ))
 }
 
-// --- SwitchBot (service data 0xFD3D / 0x0D00, manufacturer 0x0969) -------------------------
+// --- SwitchBot (service data 0xFD3D / 0x0D00, manufacturer 0x0969) ---------------------------
 
 fn switchbot_temp(dec: u8, whole: u8) -> f64 {
     let t = f(whole & 0x7F) + f(dec & 0x0F) / 10.0;
     if whole & 0x80 != 0 { t } else { -t }
 }
 
-fn decode_switchbot(sd: &[u8], mfg: Option<&[u8]>) -> Option<AdvBlock> {
-    let [first, _, batt_byte] = arr::<3>(sd, 0)?;
-    let kind = first & 0x7F;
-    let battery = f(batt_byte & 0x7F);
+fn decode_switchbot(sd: &[u8], mfg: Option<&[u8]>) -> Option<Block> {
+    let [kind, _, battery, ..] = *sd else {
+        return None;
+    };
+    let (kind, battery) = (kind & 0x7F, battery & 0x7F);
+    let meter = |temp, hum: u8, model: &str| {
+        climate(Climate {
+            title: "SwitchBot meter",
+            temp,
+            hum: Some(f(hum & 0x7F)),
+            battery: Some(f(battery)),
+            volt: None,
+            model: model.to_owned(),
+        })
+    };
     match kind {
         0x54 | 0x69 if sd.len() >= 6 => {
-            // 'T' Meter, 'i' Meter Plus
-            let [dec, whole, hum] = arr::<3>(sd, 3)?;
-            climate(
-                "SwitchBot meter",
-                Some(switchbot_temp(dec, whole)),
-                Some(f(hum & 0x7F)),
-                Some(battery),
-                None,
-                "SwitchBot Meter",
-            )
+            let [_, _, _, dec, whole, hum, ..] = *sd else {
+                return None;
+            };
+            meter(switchbot_temp(dec, whole), hum, "SwitchBot Meter")
         }
         0x77 | 0x34 if mfg.is_some_and(|m| m.len() >= 11) => {
-            // 'w' Outdoor Meter, '4' Meter Pro
-            let [dec, whole, hum] = arr::<3>(mfg?, 8)?;
+            let [dec, whole, hum] = arr(mfg?, 8)?;
             let model = if kind == 0x77 {
                 "SwitchBot Outdoor Meter"
             } else {
                 "SwitchBot Meter Pro"
             };
-            climate(
-                "SwitchBot meter",
-                Some(switchbot_temp(dec, whole)),
-                Some(f(hum & 0x7F)),
-                Some(battery),
-                None,
-                model,
-            )
+            meter(switchbot_temp(dec, whole), hum, model)
         }
         0x64 => Some(block(
             "SwitchBot contact sensor",
-            vec![("Battery", pct(Some(battery)))],
+            vec![("Battery", pct(Some(f(battery))))],
             None,
-            Some("SwitchBot Contact Sensor".to_owned()),
+            Some("SwitchBot Contact Sensor".into()),
         )),
         0x73 => Some(block(
             "SwitchBot motion sensor",
-            vec![("Battery", pct(Some(battery)))],
+            vec![("Battery", pct(Some(f(battery))))],
             None,
-            Some("SwitchBot Motion Sensor".to_owned()),
+            Some("SwitchBot Motion Sensor".into()),
         )),
         _ => None,
     }
 }
 
-// --- Inkbird IBS-TH and ThermoPro TP35x (the "company id" is the reading) ------------------
+// --- Inkbird IBS-TH and ThermoPro TP35x (the "company id" is the reading) ---------------------
 
-fn decode_inkbird(adv: &Advert<'_>) -> Option<AdvBlock> {
-    let name = adv.name?;
-    let [(key, p)] = adv.manufacturer_data else {
+fn decode_inkbird(adv: &Advert<'_>) -> Option<Block> {
+    let name = adv.name()?;
+    let sps = name == "sps";
+    if !(sps || name == "tps") {
+        return None;
+    }
+    let [(key, p)] = *adv.manufacturer_data else {
         return None;
     };
-    if !matches!(name, "sps" | "tps") || p.len() < 7 {
+    if p.len() < 7 {
         return None;
     }
     let temp = f(i16::from_le_bytes(key.to_le_bytes())) / 100.0;
-    let hum = (name == "sps")
-        .then(|| le_u16(p, 0).map(|h| f(h) / 100.0))
-        .flatten();
-    let model = if name == "sps" {
-        "Inkbird IBS-TH1"
-    } else {
-        "Inkbird IBS-TH2"
-    };
-    climate(
-        "Inkbird thermometer",
-        Some(temp),
-        hum,
-        Some(f(u8_at(p, 5)?)),
-        None,
-        model,
-    )
+    let hum = f(u16le(p, 0)?) / 100.0;
+    climate(Climate {
+        title: "Inkbird thermometer",
+        temp,
+        hum: sps.then_some(hum),
+        battery: Some(f(*p.get(5)?)),
+        volt: None,
+        model: if sps {
+            "Inkbird IBS-TH1"
+        } else {
+            "Inkbird IBS-TH2"
+        }
+        .to_owned(),
+    })
 }
 
+/// 2.1 `re.match(r"^TP3[5-9]\d", name)`: `\d` is any Unicode decimal digit there.
 fn is_thermopro_name(name: &str) -> bool {
     let mut c = name.chars();
     c.next() == Some('T')
         && c.next() == Some('P')
         && c.next() == Some('3')
         && c.next().is_some_and(|d| ('5'..='9').contains(&d))
-        && c.next().is_some_and(|d| d.is_ascii_digit())
+        && c.next().is_some_and(is_decimal)
 }
 
-fn decode_thermopro(adv: &Advert<'_>) -> Option<AdvBlock> {
-    let name = adv.name.filter(|n| is_thermopro_name(n))?;
-    for (key, p) in adv.manufacturer_data {
-        if key & 0xFF != 0xC2 {
+fn decode_thermopro(adv: &Advert<'_>) -> Option<Block> {
+    let name = adv.name().filter(|n| is_thermopro_name(n))?;
+    for &(key, p) in adv.manufacturer_data {
+        let [low, high] = key.to_le_bytes();
+        if low != 0xC2 {
             continue;
         }
-        let [k0, k1] = key.to_le_bytes();
-        let mut data = vec![k0, k1];
-        data.extend_from_slice(p);
-        if data.len() < 4 {
-            continue;
-        }
-        let temp = f(le_i16(&data, 1)?) / 10.0;
-        let model: String = name
-            .split_whitespace()
-            .next()
+        let [t0, hum, ..] = *p else { continue };
+        // 2.1 `name.split()[0][:6]`: the first word (Python whitespace), six characters.
+        let word: String = name
+            .split(is_space)
+            .find(|w| !w.is_empty())
             .unwrap_or("")
             .chars()
             .take(6)
             .collect();
-        return climate(
-            "ThermoPro thermometer",
-            Some(temp),
-            Some(f(u8_at(&data, 3)?)),
-            None,
-            None,
-            &format!("ThermoPro {model}"),
-        );
+        return climate(Climate {
+            title: "ThermoPro thermometer",
+            temp: f(i16::from_le_bytes([high, t0])) / 10.0,
+            hum: Some(f(hum)),
+            battery: None,
+            volt: None,
+            model: format!("ThermoPro {word}"),
+        });
     }
     None
 }
 
-// --- Aranet4 (manufacturer 0x0702, with "Smart home integrations" on) ----------------------
+// --- Aranet4 (manufacturer 0x0702, with "Smart home integrations" on) ------------------------
 
-fn decode_aranet4(p: &[u8], name: Option<&str>) -> Option<AdvBlock> {
-    if !name.is_some_and(|n| n.starts_with("Aranet4")) || p.len() < 21 {
+fn decode_aranet4(p: &[u8], name: Option<&str>) -> Option<Block> {
+    if !name?.starts_with("Aranet4") || p.len() < 21 {
         return None;
     }
-    let co2 = le_u16(p, 8)?;
-    let t = le_u16(p, 10)?;
-    let pr = le_u16(p, 12)?;
-    let hum = f(u8_at(p, 14)?);
-    let batt = f(u8_at(p, 15)?);
-    let status = u8_at(p, 16)?;
-    let interval = le_u16(p, 17)?;
-    let ago = le_u16(p, 19)?;
-    let temp = f(t) / 20.0;
-    if !(1..10000).contains(&co2) || !sane(Some(temp), Some(hum)) {
+    let co2 = u16le(p, 8)?;
+    let temp = f(u16le(p, 10)?) / 20.0;
+    let pressure = f(u16le(p, 12)?) / 10.0;
+    let [hum, batt, status] = arr(p, 14)?;
+    let (interval, ago) = (u16le(p, 17)?, u16le(p, 19)?);
+    if !(1..10000).contains(&co2) || !sane(Some(temp), Some(f(hum))) {
         return None;
     }
-    let status = match status {
+    let level = match status {
         1 => "green",
         2 => "yellow",
         3 => "red",
         _ => "?",
     };
     let rows = vec![
-        ("CO2", Some(format!("{co2} ppm ({status})"))),
+        ("CO2", Some(format!("{co2} ppm ({level})"))),
         ("Temperature", celsius(Some(temp))),
-        ("Humidity", pct(Some(hum))),
-        ("Pressure", Some(format!("{:.1} hPa", f(pr) / 10.0))),
-        ("Battery", pct(Some(batt))),
+        ("Humidity", pct(Some(f(hum)))),
+        ("Pressure", Some(format!("{pressure:.1} hPa"))),
+        ("Battery", pct(Some(f(batt)))),
         ("Measured", Some(format!("every {interval} s, {ago} s ago"))),
     ];
-    let chip_text = chip(Some(temp), Some(hum), Some(&format!("{co2} ppm")));
     Some(block(
         "Aranet4 air quality",
         rows,
-        chip_text,
-        Some("Aranet4".to_owned()),
+        chip(Some(temp), Some(f(hum)), Some(format!("{co2} ppm"))),
+        Some("Aranet4".into()),
     ))
 }
 
-// --- Oral-B (manufacturer 0x00DC) -----------------------------------------------------------
+// --- Oral-B (manufacturer 0x00DC) ------------------------------------------------------------
 
-fn decode_oralb(p: &[u8]) -> Option<AdvBlock> {
+fn decode_oralb(p: &[u8]) -> Option<Block> {
     if p.len() < 9 {
         return None;
     }
-    let state = match u8_at(p, 3)? {
+    let state = match *p.get(3)? {
         1 => "starting",
         2 => "idle",
         3 => "brushing",
@@ -604,37 +578,34 @@ fn decode_oralb(p: &[u8]) -> Option<AdvBlock> {
         116 => "transport mode",
         _ => return None,
     };
+    let (minutes, seconds) = (*p.get(5)?, *p.get(6)?);
     let rows = vec![
         ("State", Some(state.to_owned())),
-        (
-            "Brushing time",
-            Some(format!("{}:{:02}", u8_at(p, 5)?, u8_at(p, 6)?)),
-        ),
+        ("Brushing time", Some(format!("{minutes}:{seconds:02}"))),
     ];
-    let chip_text = (state == "brushing").then(|| state.to_owned());
     Some(block(
         "Oral-B toothbrush",
         rows,
-        chip_text,
-        Some("Oral-B".to_owned()),
+        (state == "brushing").then(|| state.to_owned()),
+        Some("Oral-B".into()),
     ))
 }
 
-// --- Tilt hydrometer (Apple iBeacon) --------------------------------------------------------
+// --- Tilt hydrometer (Apple iBeacon) ---------------------------------------------------------
 
 const TILT_UUID_TAIL: [u8; 12] = [
     0xc5, 0xb1, 0x4b, 0x44, 0xb5, 0x12, 0x13, 0x70, 0xf0, 0x2d, 0x74, 0xde,
 ];
 
 /// `value`: the iBeacon TLV body (UUID 16, major 2, minor 2, tx 1).
-pub(crate) fn decode_tilt(value: &[u8]) -> Option<AdvBlock> {
+pub(crate) fn decode_tilt(value: &[u8]) -> Option<Block> {
     if value.len() < 20
         || value.get(..3)? != [0xA4, 0x95, 0xBB]
         || value.get(4..16)? != TILT_UUID_TAIL
     {
         return None;
     }
-    let colour = match u8_at(value, 3)? {
+    let colour = match *value.get(3)? {
         0x10 => "Red",
         0x20 => "Green",
         0x30 => "Black",
@@ -645,95 +616,21 @@ pub(crate) fn decode_tilt(value: &[u8]) -> Option<AdvBlock> {
         0x80 => "Pink",
         _ => "?",
     };
-    let major = be_u16(value, 16)?;
-    let minor = be_u16(value, 18)?;
+    let (major, minor) = (u16be(value, 16)?, u16be(value, 18)?);
+    // 2.1: (major - 32) * 5 / 9 in integers, then one true division.
     let temp = (f(major) - 32.0) * 5.0 / 9.0;
-    // Tilt Pro sends 4 decimals.
     let sg = if minor < 5000 {
         f(minor) / 1000.0
     } else {
         f(minor) / 10000.0
     };
-    let rows = vec![
-        ("Temperature", celsius(Some(temp))),
-        ("Gravity", Some(format!("{sg:.3}"))),
-    ];
     Some(block(
         format!("Tilt hydrometer ({colour})"),
-        rows,
+        vec![
+            ("Temperature", celsius(Some(temp))),
+            ("Gravity", Some(format!("{sg:.3}"))),
+        ],
         Some(format!("SG {sg:.3} · {temp:.1} °C")),
-        Some("Tilt".to_owned()),
+        Some("Tilt".into()),
     ))
-}
-
-fn non_empty(p: Option<&[u8]>) -> Option<&[u8]> {
-    p.filter(|p| !p.is_empty())
-}
-
-/// Every sensor block this advertisement carries.
-pub(crate) fn decode_sensors(adv: &Advert<'_>) -> Vec<AdvBlock> {
-    let mut out = Vec::new();
-    if let Some(p) = adv.manufacturer(COMPANY_ID_RUUVI) {
-        out.extend(non_empty(Some(p)).and_then(decode_ruuvi));
-    }
-    out.extend(non_empty(adv.service(0x181A)).and_then(decode_atc));
-    out.extend(non_empty(adv.service(0xFE95)).and_then(decode_mibeacon));
-    out.extend(non_empty(adv.service(0xFDCD)).and_then(decode_qingping));
-    if let Some(sb) = non_empty(adv.service(0xFD3D)).or_else(|| non_empty(adv.service(0x0D00))) {
-        out.extend(decode_switchbot(sb, adv.manufacturer(COMPANY_ID_SWITCHBOT)));
-    }
-    out.extend(decode_govee(adv));
-    out.extend(decode_inkbird(adv));
-    out.extend(decode_thermopro(adv));
-    if let Some(p) = adv.manufacturer(COMPANY_ID_ARANET) {
-        out.extend(non_empty(Some(p)).and_then(|p| decode_aranet4(p, adv.name)));
-    }
-    if let Some(p) = adv.manufacturer(COMPANY_ID_PG) {
-        out.extend(non_empty(Some(p)).and_then(decode_oralb));
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ruuvi_rawv2_reading() {
-        // docs.ruuvi.com format 5 test vector ("valid data").
-        let p = [
-            0x05, 0x12, 0xFC, 0x53, 0x94, 0xC3, 0x7C, 0x00, 0x04, 0xFF, 0xFC, 0x04, 0x0C, 0xAC,
-            0x36, 0x42, 0x00, 0xCD, 0xCB, 0xB8, 0x33, 0x4C, 0x88, 0x4F,
-        ];
-        let b = decode_ruuvi(&p).unwrap();
-        assert_eq!(b.chip.unwrap().text, "24.3 °C · 53 %");
-        assert!(
-            b.rows
-                .contains(&["Pressure".to_owned(), "1000.4 hPa".to_owned()])
-        );
-        assert!(
-            b.rows
-                .contains(&["Battery voltage".to_owned(), "2.98 V".to_owned()])
-        );
-    }
-
-    #[test]
-    fn insane_readings_are_dropped() {
-        assert!(climate("x", Some(150.0), None, None, None, "m").is_none());
-        assert!(climate("x", None, Some(-1.0), None, None, "m").is_none());
-    }
-
-    #[test]
-    fn thermopro_names() {
-        assert!(is_thermopro_name("TP357 (1A2B)"));
-        assert!(!is_thermopro_name("TP341"));
-        assert!(!is_thermopro_name("TP35"));
-    }
-
-    #[test]
-    fn govee_packed_negative() {
-        let (t, h) = govee_packed([0x80, 0x30, 0x39]); // 0x003039 = 12345 → 1.2 °C, 34.5 %
-        assert!((t + 1.2).abs() < 1e-9);
-        assert!((h - 34.5).abs() < 1e-9);
-    }
 }

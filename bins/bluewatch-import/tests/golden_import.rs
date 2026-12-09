@@ -22,6 +22,13 @@ use clap as _;
 use jiff as _;
 use thiserror as _;
 
+/// An instant from test data. Test data stays inside [`UtcMs`]'s range (ADR-028); a value
+/// outside it is a broken test and fails it.
+#[expect(clippy::unwrap_used, reason = "out-of-range test data is a test bug")]
+fn utc(ms: i64) -> UtcMs {
+    UtcMs::from_millis(ms).unwrap()
+}
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -377,7 +384,7 @@ fn import_matches_python() -> TestResult {
     {
         let store = open(dir.path())?;
         let mut calls = 0;
-        let r = store.import_v21(&src, &clock, UtcMs::from_millis(0), &mut |_| {
+        let r = store.import_v21(&src, &clock, utc(0), &mut |_| {
             calls += 1;
             calls < 3
         });
@@ -395,7 +402,7 @@ fn import_matches_python() -> TestResult {
     let store = open(dir.path())?;
     assert_eq!(store.import_report()?.as_ref(), Some(&report));
     assert!(matches!(
-        store.import_v21(&src, &clock, UtcMs::from_millis(0), &mut |_| true),
+        store.import_v21(&src, &clock, utc(0), &mut |_| true),
         Err(Error::Import(_))
     ));
     let mut failures = Vec::new();
@@ -436,7 +443,7 @@ fn refuses_a_used_target_and_a_foreign_source() -> TestResult {
         Options::default(),
     )?;
     store.set_setting("x", &1)?;
-    let r = store.import_v21(&src, &clock, UtcMs::from_millis(0), &mut |_| true);
+    let r = store.import_v21(&src, &clock, utc(0), &mut |_| true);
     assert!(matches!(r, Err(Error::Import(m)) if m.contains("not empty")));
     let other = dir.path().join("other.db");
     rusqlite::Connection::open(&other)?.execute_batch("CREATE TABLE devices (mac TEXT);")?;
@@ -445,7 +452,7 @@ fn refuses_a_used_target_and_a_foreign_source() -> TestResult {
         &DbKey::generate()?,
         Options::default(),
     )?;
-    let r = fresh.import_v21(&other, &clock, UtcMs::from_millis(0), &mut |_| true);
+    let r = fresh.import_v21(&other, &clock, utc(0), &mut |_| true);
     assert!(matches!(r, Err(Error::Import(m)) if m.contains("not a Python 2.1 database")));
     Ok(())
 }
@@ -460,11 +467,11 @@ fn refuses_to_resume_from_a_changed_source() -> TestResult {
         &DbKey::generate()?,
         Options::default(),
     )?;
-    let r = store.import_v21(&src, &clock, UtcMs::from_millis(0), &mut |_| false);
+    let r = store.import_v21(&src, &clock, utc(0), &mut |_| false);
     assert!(matches!(r, Err(Error::Import(_))));
     rusqlite::Connection::open(&src)?
         .execute_batch("INSERT INTO custom_types VALUES ('a', 'b', 'c');")?;
-    let r = store.import_v21(&src, &clock, UtcMs::from_millis(0), &mut |_| true);
+    let r = store.import_v21(&src, &clock, utc(0), &mut |_| true);
     assert!(matches!(r, Err(Error::Import(m)) if m.contains("changed")));
     Ok(())
 }

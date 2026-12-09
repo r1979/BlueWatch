@@ -70,7 +70,7 @@ Sizes are approximate (`wc -l`, `grep`).
 
 1. **One way to do each thing.** No compat aliases, no legacy UI, no polling next to SSE, no "X or Y" in code.
 2. **Every architectural choice is an ADR** in `docs/adr/`. Changing a choice means writing a new ADR.
-3. **Dependency direction is enforced in CI:** `model ← decode ← {store, radio-*, hci} ← core ← server`. The UI depends only on `model`, `client` and `ui-core`.
+3. **Dependency direction is enforced in CI:** `model ← decode ← {store, radio-*} ← core ← server`. The UI depends only on `model`, `client` and `ui-core`. Only `bluewatch-hci` links `bw-hci`; the daemon and the ear reach it through IPC types in `bw-model` (ADR-026).
 4. **Errors:** `thiserror` per library crate, `anyhow` only in binaries. No `unwrap`/`expect`/`panic` outside tests. Nothing is swallowed silently.
 5. **Time:** newtype `UtcMs` everywhere. Local time exists only in the UI.
 6. **Schema:** clean v1 + forward-only numbered migrations, each tested from empty and from the previous release.
@@ -666,7 +666,7 @@ Python is not patched. Parity tests exclude these explicitly.
 - `cargo nextest` (unit, bounded property, integration) + doctests
 - Fuzz smoke 30 s per touched decoder or parser (including TSA/CMS and Rekor responses)
 - `wasm-bindgen-test`; Playwright Chromium smoke
-- Coverage may not drop; floor 80 % on `bw-decode`, `bw-store`, `bw-ui-core`, `bw-anchor`, `bw-evidence`
+- Coverage may not drop; floor 80 % on `bw-model` (ADR-027), `bw-decode`, `bw-store`, `bw-ui-core`, `bw-anchor`, `bw-evidence`
 - Per-route size budgets, OpenAPI diff, migration tests
 
 ### 12.2 Nightly — non-blocking, triaged within 48 h

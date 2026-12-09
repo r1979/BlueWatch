@@ -263,7 +263,7 @@ impl Store {
                 })?;
                 for h in hours {
                     if let Some(slot) =
-                        bucket_of(bounds, UtcMs::from_millis(h?)).and_then(|i| present.get_mut(i))
+                        bucket_of(bounds, crate::utc(h?)?).and_then(|i| present.get_mut(i))
                     {
                         *slot = true;
                     }
@@ -283,9 +283,7 @@ fn buckets(c: &Connection, sql: &str, bounds: &[UtcMs]) -> Result<Vec<u64>> {
     let mut st = c.prepare_cached(sql)?;
     let mut rows = st.query(params![first.as_millis(), last.as_millis()])?;
     while let Some(r) = rows.next()? {
-        if let Some(slot) =
-            bucket_of(bounds, UtcMs::from_millis(r.get(0)?)).and_then(|i| out.get_mut(i))
-        {
+        if let Some(slot) = bucket_of(bounds, crate::utc(r.get(0)?)?).and_then(|i| out.get_mut(i)) {
             *slot = slot.saturating_add(n(r.get(1)?));
         }
     }

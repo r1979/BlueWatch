@@ -298,7 +298,7 @@ impl Store {
         self.read(|c| {
             let mut st = c.prepare_cached("SELECT name, updated_ms FROM secrets ORDER BY name")?;
             Ok(st
-                .query_map([], |r| Ok((r.get(0)?, UtcMs::from_millis(r.get(1)?))))?
+                .query_map([], |r| Ok((r.get(0)?, crate::utc(r.get(1)?)?)))?
                 .collect::<Result<_, _>>()?)
         })
     }

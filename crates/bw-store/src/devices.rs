@@ -5,7 +5,6 @@
 //! the sighting and the hourly presence are recorded, and the automatic type is refreshed.
 //! Never-store lists are the caller's to apply before calling.
 
-use bw_decode::adv::{Advert, decode_adv_state};
 use bw_decode::classify::{
     ClassifyInput, RotationCandidate, behavioral_fingerprint, classify_device_detail,
     decode_apple_activity, decode_drone_remote_id, decode_dult_state, decode_samsung_status,
@@ -13,11 +12,14 @@ use bw_decode::classify::{
     name_hint, pick_rotation_match, vendor_from_manufacturer_data,
 };
 use bw_decode::fastpair::{decode_fastpair_battery, identify_fastpair_device};
-use bw_decode::rpa::{BdAddr, Irk, resolve_against};
+use bw_decode::{Advert, decode_adv_state};
+use bw_decode::{Irk, resolves};
+use bw_model::BdAddr;
 use bw_model::device::{MALFORMED_TAG, malformed_is_repeated};
 use bw_model::{Confidence, Device, LinkMethod, LiveKind, LiveState, NotifyMode, Radio, UtcMs};
 use rusqlite::{OptionalExtension as _, Row, Transaction, params};
 use serde_json::{Value, json};
+use zeroize::Zeroizing;
 
 use crate::irk::IRK_CONTEXT;
 use crate::{Error, Result, SecretBox, Store};
@@ -136,10 +138,16 @@ fn enrich(mut obs: Observation) -> Enriched {
         decode_dult_state(svc).and_then(|a| serde_json::to_value(a).ok()),
     );
     if !mfg.is_empty() || !svc.is_empty() {
+        let mfg: Vec<(u16, &[u8])> = mfg.iter().map(|(id, d)| (*id, d.as_slice())).collect();
+        let svc: Vec<(&str, &[u8])> = svc
+            .iter()
+            .map(|(k, d)| (k.as_str(), d.as_slice()))
+            .collect();
+        let uuids: Vec<&str> = obs.service_uuids.iter().map(String::as_str).collect();
         let blocks = decode_adv_state(&Advert {
-            manufacturer_data: mfg,
-            service_data: svc,
-            service_uuids: &obs.service_uuids,
+            manufacturer_data: &mfg,
+            service_data: &svc,
+            service_uuids: &uuids,
             name: name.as_deref(),
         });
         if name.is_none() {
@@ -262,10 +270,6 @@ fn opt_enum<T>(
         .transpose()
 }
 
-fn ms(v: Option<i64>) -> Option<UtcMs> {
-    v.map(UtcMs::from_millis)
-}
-
 fn count(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
@@ -291,31 +295,31 @@ fn device_from_row(row: &Row<'_>) -> Result<Device> {
         manual_confidence: opt_enum(row, 8, "manual_confidence", Confidence::parse)?,
         ignored: row.get(9)?,
         watched: row.get(10)?,
-        first_seen: ms(row.get(11)?),
-        last_seen: ms(row.get(12)?),
+        first_seen: crate::utc_opt(row.get(11)?)?,
+        last_seen: crate::utc_opt(row.get(12)?)?,
         total_sightings,
         service_uuids,
         device_class: row.get(15)?,
         manufacturer_data: parse_mfg(&row.get::<_, String>(16)?)?,
         service_data: parse_svc(&row.get::<_, String>(17)?)?,
         appearance: row.get(18)?,
-        name_conflict_at: ms(row.get(19)?),
+        name_conflict_at: crate::utc_opt(row.get(19)?)?,
         name_conflict_name: row.get(20)?,
         malformed_hits,
         group_id: row.get(22)?,
         notes: row.get(23)?,
         new_device_notified: row.get(24)?,
         notify_arrive: opt_enum(row, 25, "notify_arrive", NotifyMode::parse)?,
-        notify_arrive_expires: ms(row.get(26)?),
+        notify_arrive_expires: crate::utc_opt(row.get(26)?)?,
         notify_depart: opt_enum(row, 27, "notify_depart", NotifyMode::parse)?,
-        notify_depart_expires: ms(row.get(28)?),
+        notify_depart_expires: crate::utc_opt(row.get(28)?)?,
         identity_id,
         identity_link_method: opt_enum(row, 30, "identity_link_method", LinkMethod::parse)?,
         randomized: row.get(31)?,
         live: Vec::new(),
         identity_mac_count: identity_id.and(row.get::<_, Option<i64>>(32)?).map(count),
         identity_total_sightings: identity_id.and(row.get::<_, Option<i64>>(33)?).map(count),
-        identity_first_seen: identity_id.and(ms(row.get(34)?)),
+        identity_first_seen: identity_id.and(crate::utc_opt(row.get(34)?)?),
     })
 }
 
@@ -338,7 +342,7 @@ fn load_live(conn: &rusqlite::Connection, device_id: i64) -> Result<Vec<LiveStat
                 .ok_or_else(|| Error::Corrupt("device_live.kind".into()))?,
             value: serde_json::from_str(&value)
                 .map_err(|_| Error::Corrupt("device_live.value_json".into()))?,
-            at: UtcMs::from_millis(at),
+            at: crate::utc(at)?,
         });
     }
     out.sort_by_key(|l| l.kind);
@@ -437,9 +441,10 @@ fn irk_identity(
             .as_slice()
             .try_into()
             .map_err(|_| Error::Corrupt("irk_keys.irk_sealed".into()))?;
-        keys.push((label, Irk::from_bytes(bytes)));
+        keys.push((label, Irk::from_bytes(Zeroizing::new(bytes))));
     }
-    let Some(label) = resolve_against(addr, &keys) else {
+    // Newest key first, as 2.1 tried them.
+    let Some((label, _)) = keys.iter().find(|(_, irk)| resolves(irk, addr)) else {
         return Ok(None);
     };
     let name = format!("IRK: {label}");

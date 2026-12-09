@@ -256,7 +256,7 @@ mod tests {
     fn event_delta_and_kind() {
         let e = RfBandEvent {
             freq: "433.92M + 868.3M".into(),
-            started: UtcMs::from_millis(0),
+            started: UtcMs::MIN,
             ended: None,
             baseline: Some(-90.0),
             peak: Some(-71.75),

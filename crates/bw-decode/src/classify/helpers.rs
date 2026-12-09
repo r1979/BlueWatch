@@ -3,11 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use bw_model::{AdvBlock, AppleActivity, DeviceType, DroneRemoteId, DultState, SamsungStatus};
+use bw_model::{AppleActivity, DeviceType, DroneRemoteId, DultState, SamsungStatus};
 
 use super::{COMPANY_ID_APPLE, COMPANY_ID_SAMSUNG, Mfg, REMOTE_ID_APP_CODE, REMOTE_ID_UUID};
 use super::{norm_uuid, py_strip, sig_short, tables as t, walk_apple_tlvs};
-use crate::bytes::{arr, u8_at};
+use crate::bytes::u8_at;
+use crate::py::arr;
 
 // --- Remote ID (ASTM F3411) -----------------------------------------------------------------
 
@@ -471,7 +472,7 @@ pub fn vendor_from_manufacturer_data(manufacturer_data: &[(u16, Vec<u8>)]) -> Op
 
 /// The first non-empty name a decoded advertisement block offers.
 #[must_use]
-pub fn name_hint(blocks: &[AdvBlock]) -> Option<&str> {
+pub fn name_hint(blocks: &[crate::Block]) -> Option<&str> {
     blocks
         .iter()
         .find_map(|b| b.name.as_deref().filter(|n| !n.is_empty()))
@@ -479,14 +480,12 @@ pub fn name_hint(blocks: &[AdvBlock]) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        AdvBlock, RotationCandidate, name_hint, pick_rotation_match, py_round, utc_string,
-    };
+    use super::{RotationCandidate, name_hint, pick_rotation_match, py_round, utc_string};
 
     #[test]
     fn name_hint_takes_the_first_non_empty_name() {
-        let block = |name: Option<&str>| AdvBlock {
-            kind: "x",
+        let block = |name: Option<&str>| crate::Block {
+            kind: crate::BlockKind::Sensor,
             title: String::new(),
             rows: Vec::new(),
             chip: None,

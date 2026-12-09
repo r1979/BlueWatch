@@ -105,9 +105,10 @@ impl LocalTime {
             && (0..60).contains(&self.second)
     }
 
-    /// The instant this names when read as UTC (for `CURRENT_TIMESTAMP` columns).
+    /// The instant this names when read as UTC (for `CURRENT_TIMESTAMP` columns), or `None`
+    /// before 1970 (outside [`UtcMs`], ADR-028).
     #[must_use]
-    pub fn as_utc(&self) -> UtcMs {
+    pub fn as_utc(&self) -> Option<UtcMs> {
         // Howard Hinnant's days_from_civil.
         let (m, d) = (i64::from(self.month), i64::from(self.day));
         let y = i64::from(self.year) - i64::from(m <= 2);
@@ -130,18 +131,26 @@ mod tests {
 
     #[test]
     fn parses_2_1_shapes() {
-        let t = LocalTime::parse("2026-10-25T02:30:05.25").map(|t| t.as_utc().as_millis());
+        let t = LocalTime::parse("2026-10-25T02:30:05.25")
+            .and_then(|t| t.as_utc())
+            .map(UtcMs::as_millis);
         assert_eq!(t, Some(1_792_895_405_250));
         assert_eq!(
-            LocalTime::parse("2026-10-25 02:30:05").map(|t| t.as_utc().as_millis()),
+            LocalTime::parse("2026-10-25 02:30:05")
+                .and_then(|t| t.as_utc())
+                .map(UtcMs::as_millis),
             Some(1_792_895_405_000)
         );
         assert_eq!(
-            LocalTime::parse("2026-10-25T02").map(|t| t.as_utc().as_millis()),
+            LocalTime::parse("2026-10-25T02")
+                .and_then(|t| t.as_utc())
+                .map(UtcMs::as_millis),
             Some(1_792_893_600_000)
         );
         assert_eq!(
-            LocalTime::parse("1970-01-01T00:00:00").map(|t| t.as_utc().as_millis()),
+            LocalTime::parse("1970-01-01T00:00:00")
+                .and_then(|t| t.as_utc())
+                .map(UtcMs::as_millis),
             Some(0)
         );
         assert_eq!(

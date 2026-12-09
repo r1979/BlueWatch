@@ -5,7 +5,7 @@
 //! are skipped with a reason; foreign keys are resolved in SQL, so a row pointing at a
 //! device or ear that 2.1 no longer has is skipped too.
 
-use bw_decode::rpa::Irk;
+use bw_decode::Irk;
 use bw_model::device::MALFORMED_TAG;
 use bw_model::{
     Confidence, LinkMethod, MeshNetwork, NotifyMode, Radio, RfCategory, RfValues, UtcMs,
@@ -118,7 +118,7 @@ impl Conv<'_> {
 
     /// A `CURRENT_TIMESTAMP` (UTC) time, as ms.
     fn utc(v: &Value) -> Option<i64> {
-        LocalTime::parse(&text(v)?).map(|t| t.as_utc().as_millis())
+        LocalTime::parse(&text(v)?)?.as_utc().map(UtcMs::as_millis)
     }
 }
 
@@ -430,13 +430,14 @@ fn irk(c: &Conv<'_>, r: &[Value]) -> Converted {
     let (Some(id), Some(label)) = (int(&r[0]), text(&r[1])) else {
         return Converted::Skip(BAD_VALUE);
     };
-    let Some(key) = text(&r[2]).and_then(|h| h.parse::<Irk>().ok()) else {
+    let Some(key) = text(&r[2]).and_then(|h| Irk::parse_hex(&h).ok()) else {
         return Converted::Skip(BAD_VALUE);
     };
-    let Ok(sealed) = c.secrets.seal(IRK_CONTEXT, key.as_bytes()) else {
+    let bytes = key.to_bytes();
+    let Ok(sealed) = c.secrets.seal(IRK_CONTEXT, &*bytes) else {
         return Converted::Skip("could not be sealed");
     };
-    let tag = c.secrets.tag(key.as_bytes()).to_vec();
+    let tag = c.secrets.tag(&*bytes).to_vec();
     let created = Conv::utc(&r[3]).unwrap_or(c.now.as_millis());
     stmt(
         "INSERT OR IGNORE INTO irk_keys (id, label, irk_sealed, irk_tag, created_ms) \

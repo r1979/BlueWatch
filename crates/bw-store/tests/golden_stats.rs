@@ -24,6 +24,13 @@ use sha2 as _;
 use thiserror as _;
 use zeroize as _;
 
+/// An instant from test data. Test data stays inside [`UtcMs`]'s range (ADR-028); a value
+/// outside it is a broken test and fails it.
+#[expect(clippy::unwrap_used, reason = "out-of-range test data is a test bug")]
+fn utc(ms: i64) -> UtcMs {
+    UtcMs::from_millis(ms).unwrap()
+}
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -38,7 +45,7 @@ fn hex(s: &str) -> Vec<u8> {
 }
 
 fn ms(v: i64) -> UtcMs {
-    UtcMs::from_millis(v)
+    utc(v)
 }
 
 /// Hour bounds from `start` (a whole hour) for `hours` hours.
@@ -61,7 +68,7 @@ fn date(days: i64) -> String {
 }
 
 fn setup(store: &Store, sc: &Value) -> TestResult {
-    let mut now = UtcMs::EPOCH;
+    let mut now = UtcMs::MIN;
     for step in sc["setup"].as_array().into_iter().flatten() {
         let a = step["address"].as_str().unwrap_or_default();
         match step["op"].as_str().unwrap_or_default() {

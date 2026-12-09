@@ -50,6 +50,19 @@ pub use rf::{
 pub use secret::SecretBox;
 pub use stats::{DashboardStats, FilterCounts, GlobalStats, LiveStats, MostSeen};
 
+/// A stored millisecond count as an instant. A value outside [`bw_model::UtcMs`]'s range
+/// (ADR-028) can only come from a corrupt row, so it fails the read like any other bad column.
+pub(crate) fn utc(ms: i64) -> rusqlite::Result<bw_model::UtcMs> {
+    bw_model::UtcMs::try_from(ms).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Integer, Box::new(e))
+    })
+}
+
+/// [`utc`] for a nullable column.
+pub(crate) fn utc_opt(ms: Option<i64>) -> rusqlite::Result<Option<bw_model::UtcMs>> {
+    ms.map(utc).transpose()
+}
+
 mod embedded {
     refinery::embed_migrations!("migrations");
 }

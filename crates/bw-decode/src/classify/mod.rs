@@ -25,7 +25,7 @@ use std::sync::LazyLock;
 use bw_model::{Confidence, DeviceType};
 use regex::Regex;
 
-use crate::adv::short_uuid;
+use crate::py::short_uuid;
 use crate::py::{int16_bit1 as py_int16_bit1, strip as py_strip};
 use tables as t;
 

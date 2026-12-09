@@ -457,8 +457,8 @@ impl Store {
                     Ok(SearchHit {
                         device: get_device(c, &a)?.ok_or_else(|| Error::Corrupt("devices: row vanished".into()))?,
                         range_sightings: u64::try_from(n).unwrap_or(0),
-                        range_first: first.map(UtcMs::from_millis),
-                        range_last: last.map(UtcMs::from_millis),
+                        range_first: crate::utc_opt(first)?,
+                        range_last: crate::utc_opt(last)?,
                     })
                 })
                 .collect()

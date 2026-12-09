@@ -3,7 +3,7 @@
 //! Keys are sealed at rest (ADR-024): only the label and creation time are readable without
 //! the store's secret box, and a keyed tag refuses a duplicate without unsealing every row.
 
-use bw_decode::rpa::Irk;
+use bw_decode::Irk;
 use bw_model::UtcMs;
 use rusqlite::{ErrorCode, params};
 
@@ -30,8 +30,9 @@ impl Store {
     /// [`Error::DuplicateIrk`] for a key already stored, [`Error::Sql`], [`Error::Seal`].
     pub fn add_irk_key(&self, label: &str, irk: &Irk, now: UtcMs) -> Result<i64> {
         let secrets = self.secrets();
-        let sealed = secrets.seal(IRK_CONTEXT, irk.as_bytes())?;
-        let tag = secrets.tag(irk.as_bytes()).to_vec();
+        let bytes = irk.to_bytes();
+        let sealed = secrets.seal(IRK_CONTEXT, &*bytes)?;
+        let tag = secrets.tag(&*bytes).to_vec();
         let label = label.to_owned();
         self.write(move |t| {
             match t.execute(
@@ -59,7 +60,7 @@ impl Store {
                 Ok(IrkEntry {
                     id: r.get(0)?,
                     label: r.get(1)?,
-                    created: UtcMs::from_millis(r.get(2)?),
+                    created: crate::utc(r.get(2)?)?,
                 })
             })?;
             Ok(rows.collect::<Result<_, _>>()?)

@@ -1,254 +1,311 @@
-//! Resolvable Private Address (RPA) resolution with Identity Resolving Keys (IRKs).
+//! Resolvable Private Address (RPA) resolution against Identity Resolving Keys (IRKs).
 //!
-//! Bluetooth Core Specification Vol 3 Part H §2.2.2 (`ah`) and Vol 6 Part B §1.3.2.3
-//! (address resolution). Port of Python 2.1 `rpa.py`; parity is checked against
-//! `tests/golden/rpa.jsonl`.
-//!
-//! Differences from 2.1, on purpose (plan §11): input parsing is strict. 2.1 accepted
-//! IRK strings with inner whitespace and silently produced a short key, and accepted
-//! address octets like `0x1f` or ` 1f`; both are rejected here.
+//! Port of 2.1 `rpa.py` (parity: `tests/golden/rpa.jsonl`). An IRK proves cryptographically
+//! that a randomized LE address belongs to a device whose key you hold; addresses of devices
+//! without a known IRK cannot be resolved, by design.
 
 use aes::Aes128;
-use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};
+use aes::cipher::{BlockCipherEncrypt, KeyInit};
+use bw_model::{BdAddr, hex_byte};
 use core::fmt;
-use core::str::FromStr;
+use core::fmt::Write as _;
+use subtle::ConstantTimeEq;
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
-/// A 128-bit Identity Resolving Key.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// A 128-bit Identity Resolving Key: a secret (AGENTS.md B§7.2, plan §11 S6).
+///
+/// The bytes are wiped when the key is dropped, `==` compares in constant time, `Debug`
+/// prints no key material, and there is no `Clone` or `Display`. [`Irk::to_hex`] is the one
+/// explicit way to get the key back out; raw bytes are not exposed until storage needs them.
+///
+/// Limits: zeroize wipes the bytes this value owns when it is dropped. Copies the compiler makes
+/// when an `Irk` is moved, or that land in registers or on the stack during AES, are not
+/// guaranteed to be wiped. This narrows exposure in memory; it is not a guarantee.
+#[derive(ZeroizeOnDrop)]
 pub struct Irk([u8; 16]);
 
-impl Irk {
-    /// Wraps raw key bytes (most significant byte first, as displayed by BlueZ).
-    #[must_use]
-    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
-        Self(bytes)
-    }
-
-    /// The raw key bytes.
-    #[must_use]
-    pub const fn as_bytes(&self) -> &[u8; 16] {
-        &self.0
+impl ConstantTimeEq for Irk {
+    fn ct_eq(&self, other: &Self) -> subtle::Choice {
+        self.0.ct_eq(&other.0)
     }
 }
 
-/// Keys are secrets: never printed.
+/// Constant time, through [`ConstantTimeEq`].
+impl PartialEq for Irk {
+    fn eq(&self, other: &Self) -> bool {
+        self.ct_eq(other).into()
+    }
+}
+
+impl Eq for Irk {}
+
 impl fmt::Debug for Irk {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Irk(<redacted>)")
+        f.write_str("Irk(..)")
     }
 }
 
-/// Why an IRK string was rejected.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Why a string is not a valid IRK.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum IrkParseError {
-    /// Not exactly 32 hex digits after removing separators.
-    #[error("IRK must be exactly 16 bytes (32 hex digits), got {0} characters")]
+    /// After removing `0x`, `:` and `-`, the string is not 32 characters long. The count is in
+    /// Unicode scalar values (`char`s), not bytes, as in 2.1.
+    #[error("IRK must be exactly 16 bytes (32 hex chars), got {0} chars")]
     Length(usize),
-    /// A character that is not a hex digit.
-    #[error("IRK contains a non-hex character")]
+    /// The string contains a character that is not a hex digit.
+    #[error("IRK contains a character that is not a hex digit")]
     NotHex,
 }
 
-impl FromStr for Irk {
-    type Err = IrkParseError;
+impl Irk {
+    /// Takes 16 key bytes that are already wiped on drop. The source is consumed and wiped
+    /// here, so the type, not the caller, guarantees no plain copy is left behind (beyond the
+    /// limits stated on [`Irk`]).
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "taking ownership is what drops, and so wipes, the caller's buffer here"
+    )]
+    pub fn from_bytes(bytes: Zeroizing<[u8; 16]>) -> Self {
+        Self(*bytes)
+    }
 
-    /// Accepts plain, `:`/`-`-separated or `0x`-prefixed hex, with surrounding whitespace.
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    /// The key's bytes, for sealing at rest, wiped when the returned buffer is dropped.
+    #[must_use]
+    pub fn to_bytes(&self) -> Zeroizing<[u8; 16]> {
+        Zeroizing::new(self.0)
+    }
+
+    /// The key as 32 lower-case hex digits, wiped when the returned string is dropped.
+    #[must_use]
+    pub fn to_hex(&self) -> Zeroizing<String> {
+        // One fixed-width write into a buffer that never reallocates, so no partial copy of
+        // the key is freed unwiped and no digit can be skipped.
+        let mut out = Zeroizing::new(String::with_capacity(32));
+        let written = write!(out, "{:032x}", u128::from_be_bytes(self.0));
+        // `fmt::Write` for `String` is infallible (it only grows the string), so there is no
+        // error to handle or log; the check documents that in debug builds.
+        debug_assert!(written.is_ok(), "writing to a String cannot fail");
+        out
+    }
+
+    /// Parses an IRK from hex, as 2.1 did: surrounding whitespace is ignored, one `0x`/`0X`
+    /// prefix is removed, `:` and `-` anywhere are ignored, and exactly 32 hex digits must
+    /// remain. The length is checked before the digits, as in 2.1.
+    ///
+    /// Unlike 2.1, whitespace inside is rejected: 2.1 passed it to `bytes.fromhex`, which
+    /// skipped it and returned fewer than 16 bytes. No golden case uses it.
+    ///
+    /// # Errors
+    /// [`IrkParseError::Length`] unless exactly 32 characters remain after removing the prefix
+    /// and separators; otherwise [`IrkParseError::NotHex`] for any character that is not a hex
+    /// digit.
+    pub fn parse_hex(s: &str) -> Result<Self, IrkParseError> {
         let s = s.trim();
         let s = s
             .strip_prefix("0x")
             .or_else(|| s.strip_prefix("0X"))
             .unwrap_or(s);
-        let digits: Vec<u8> = s.bytes().filter(|b| *b != b':' && *b != b'-').collect();
-        if digits.len() != 32 {
-            return Err(IrkParseError::Length(digits.len()));
+        let digits = || s.chars().filter(|c| *c != ':' && *c != '-');
+        let len = digits().count();
+        if len != 32 {
+            return Err(IrkParseError::Length(len));
         }
-        let mut out = [0u8; 16];
-        for (byte, pair) in out.iter_mut().zip(digits.chunks_exact(2)) {
-            let [hi, lo] = pair else {
-                return Err(IrkParseError::Length(digits.len()));
+        // Built in place so the partial key is wiped if a later digit is rejected.
+        let mut irk = Self([0; 16]);
+        let mut chars = digits();
+        for byte in &mut irk.0 {
+            let (Some(hi), Some(lo)) = (chars.next(), chars.next()) else {
+                return Err(IrkParseError::NotHex);
             };
-            *byte = (hex_val(*hi)? << 4) | hex_val(*lo)?;
+            *byte = hex_byte(hi, lo).ok_or(IrkParseError::NotHex)?;
         }
-        Ok(Self(out))
+        Ok(irk)
     }
 }
 
-fn hex_val(c: u8) -> Result<u8, IrkParseError> {
-    match c {
-        b'0'..=b'9' => Ok(c.wrapping_sub(b'0')),
-        b'a'..=b'f' => Ok(c.wrapping_sub(b'a').wrapping_add(10)),
-        b'A'..=b'F' => Ok(c.wrapping_sub(b'A').wrapping_add(10)),
-        _ => Err(IrkParseError::NotHex),
-    }
-}
-
-/// A 48-bit Bluetooth device address, most significant octet first (`AA:BB:CC:DD:EE:FF`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct BdAddr([u8; 6]);
-
-impl BdAddr {
-    /// Wraps address octets, most significant first.
-    #[must_use]
-    pub const fn from_bytes(bytes: [u8; 6]) -> Self {
-        Self(bytes)
-    }
-
-    /// Address octets, most significant first.
-    #[must_use]
-    pub const fn octets(&self) -> [u8; 6] {
-        self.0
-    }
-
-    /// True for a Resolvable Private Address: the two most significant bits are `01`.
-    #[must_use]
-    pub const fn is_resolvable_private(&self) -> bool {
-        self.0[0] >> 6 == 0b01
-    }
-}
-
-/// Why an address string was rejected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("address must be six two-digit hex octets separated by ':' or '-'")]
-pub struct BdAddrParseError;
-
-impl FromStr for BdAddr {
-    type Err = BdAddrParseError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut out = [0u8; 6];
-        let mut parts = s.split([':', '-']);
-        for byte in &mut out {
-            let part = parts.next().ok_or(BdAddrParseError)?.as_bytes();
-            let [hi, lo] = part else {
-                return Err(BdAddrParseError);
-            };
-            let hi = hex_val(*hi).map_err(|_| BdAddrParseError)?;
-            let lo = hex_val(*lo).map_err(|_| BdAddrParseError)?;
-            *byte = (hi << 4) | lo;
-        }
-        if parts.next().is_some() {
-            return Err(BdAddrParseError);
-        }
-        Ok(Self(out))
-    }
-}
-
-impl fmt::Display for BdAddr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [o0, o1, o2, o3, o4, o5] = self.0;
-        write!(f, "{o0:02X}:{o1:02X}:{o2:02X}:{o3:02X}:{o4:02X}:{o5:02X}")
-    }
-}
-
-/// The random address hash function `ah(k, r)`: AES-128 of `0^104 || r`, last 24 bits.
+/// The Bluetooth Core Specification `ah` function (Vol 3, Part H, 2.2.2): the last three
+/// octets of AES-128(IRK, 13 zero octets || prand).
+///
+/// The cipher's key schedule is wiped on drop (`aes` feature `zeroize`).
 #[must_use]
 pub fn ah(irk: &Irk, prand: [u8; 3]) -> [u8; 3] {
-    let [r0, r1, r2] = prand;
-    let plaintext: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, r0, r1, r2];
-    let cipher = Aes128::new(&Array::from(irk.0));
-    let mut block = Array::from(plaintext);
-    cipher.encrypt_block(&mut block);
-    let out: [u8; 16] = block.into();
-    let [.., h13, h14, h15] = out;
-    [h13, h14, h15]
+    let [p0, p1, p2] = prand;
+    let mut block = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, p0, p1, p2].into();
+    Aes128::new((&irk.0).into()).encrypt_block(&mut block);
+    let [.., h0, h1, h2]: [u8; 16] = block.into();
+    [h0, h1, h2]
 }
 
-/// True if `addr` is an RPA generated from `irk`. Non-RPA addresses never resolve.
+/// Whether `addr` is a resolvable private address generated from `irk`: its prand (top three
+/// octets) hashes under `ah` to its hash (bottom three octets). Non-RPAs never resolve.
 #[must_use]
-pub fn resolve(irk: &Irk, addr: BdAddr) -> bool {
-    let [p0, p1, p2, h0, h1, h2] = addr.0;
-    addr.is_resolvable_private() && ah(irk, [p0, p1, p2]) == [h0, h1, h2]
-}
-
-/// The label of the first key that resolves `addr`, if any.
-#[must_use]
-pub fn resolve_against<L>(addr: BdAddr, keys: &[(L, Irk)]) -> Option<&L> {
-    keys.iter()
-        .find(|(_, irk)| resolve(irk, addr))
-        .map(|(label, _)| label)
+pub fn resolves(irk: &Irk, addr: BdAddr) -> bool {
+    let [p0, p1, p2, h0, h1, h2] = addr.octets();
+    // Plain `==` is fine: both sides derive from the public address, and `ah` output reveals
+    // nothing about the key beyond what the address already shows on air.
+    addr.is_rpa() && ah(irk, [p0, p1, p2]) == [h0, h1, h2]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{BdAddr, Irk, IrkParseError, ah, resolves};
+    use core::fmt::Write;
     use proptest::prelude::*;
+    use zeroize::Zeroizing;
 
-    const SPEC_IRK: [u8; 16] = [
-        0xec, 0x02, 0x34, 0xa3, 0x57, 0xc8, 0xad, 0x05, 0x34, 0x10, 0x10, 0xa6, 0x0a, 0x39, 0x7d,
-        0x9b,
-    ];
-
-    #[test]
-    fn core_spec_sample_vector() {
-        // Core Spec Vol 3 Part H, D.7.
-        assert_eq!(ah(&Irk(SPEC_IRK), [0x70, 0x81, 0x94]), [0x0d, 0xfb, 0xaa]);
-        let addr: BdAddr = "70:81:94:0D:FB:AA".parse().unwrap();
-        assert!(resolve(&Irk(SPEC_IRK), addr));
+    fn irk(hex: &str) -> Irk {
+        Irk::parse_hex(hex).unwrap()
     }
 
     #[test]
-    fn irk_parsing_forms() {
-        let plain = "ec0234a357c8ad05341010a60a397d9b";
-        let want = Irk(SPEC_IRK);
-        assert_eq!(plain.parse::<Irk>(), Ok(want));
-        assert_eq!(format!("  0x{plain} ").parse::<Irk>(), Ok(want));
-        assert_eq!(plain.to_uppercase().parse::<Irk>(), Ok(want));
-        let colons = SPEC_IRK.map(|b| format!("{b:02x}")).join(":");
-        assert_eq!(colons.parse::<Irk>(), Ok(want));
-        assert_eq!("ab".parse::<Irk>(), Err(IrkParseError::Length(2)));
-        assert_eq!("zz".repeat(16).parse::<Irk>(), Err(IrkParseError::NotHex));
-        // 2.1 accepted inner whitespace and produced a short key; rejected here.
-        assert!("ec02 34a357c8ad05341010a60a397d9".parse::<Irk>().is_err());
-    }
-
-    #[test]
-    fn irk_debug_is_redacted() {
-        assert_eq!(format!("{:?}", Irk(SPEC_IRK)), "Irk(<redacted>)");
-    }
-
-    #[test]
-    fn address_parsing_is_strict() {
-        assert!("AA:BB:CC:DD:EE".parse::<BdAddr>().is_err());
-        assert!("AA:BB:CC:DD:EE:FF:00".parse::<BdAddr>().is_err());
-        assert!("0x1:BB:CC:DD:EE:FF".parse::<BdAddr>().is_err());
-        assert!("A:BB:CC:DD:EE:FF".parse::<BdAddr>().is_err());
+    fn ah_matches_core_spec_vector() {
+        // Core Spec Vol 3, Part H, D.7.
         assert_eq!(
-            "aa-bb-cc-dd-ee-ff".parse::<BdAddr>().map(|a| a.to_string()),
-            Ok("AA:BB:CC:DD:EE:FF".to_owned())
+            ah(&irk("ec0234a357c8ad05341010a60a397d9b"), [0x70, 0x81, 0x94]),
+            [0x0d, 0xfb, 0xaa]
         );
     }
 
     #[test]
-    fn resolve_against_returns_first_match() {
-        let other = Irk([7; 16]);
-        let keys = [("other", other), ("spec", Irk(SPEC_IRK))];
-        let addr: BdAddr = "70:81:94:0D:FB:AA".parse().unwrap();
-        assert_eq!(resolve_against(addr, &keys), Some(&"spec"));
-        let public: BdAddr = "00:81:94:0D:FB:AA".parse().unwrap();
-        assert_eq!(resolve_against(public, &keys), None);
+    fn irk_accepts_prefix_separators_and_whitespace() {
+        let want = Irk::from_bytes(Zeroizing::new([0xab; 16]));
+        assert_eq!(irk("0xabababababababababababababababab"), want);
+        assert_eq!(irk("0XABABABABABABABABABABABABABABABAB"), want);
+        assert_eq!(
+            irk(" AB:AB:AB:AB:AB:AB:AB:AB-AB-AB-AB-AB-AB-AB-AB-AB\n"),
+            want
+        );
+    }
+
+    #[test]
+    fn irk_errors_are_exact() {
+        for (input, want) in [
+            ("", IrkParseError::Length(0)),
+            ("0x", IrkParseError::Length(0)),
+            ("::::", IrkParseError::Length(0)),
+            ("-:-:", IrkParseError::Length(0)),
+            ("zz", IrkParseError::Length(2)),
+            (
+                "abababababababababababababababab00",
+                IrkParseError::Length(34),
+            ),
+            ("zzababababababababababababababab", IrkParseError::NotHex),
+            (
+                "ababababababababababababababab\u{e9}b",
+                IrkParseError::NotHex,
+            ),
+            // Only one prefix is removed; the second "0x" is two non-hex characters.
+            ("0x0xababababababababababababababab", IrkParseError::NotHex),
+            // Spaces inside are not separators: 2.1 silently returned fewer than 16 bytes here.
+            (
+                "ababababababab ababababababababab",
+                IrkParseError::Length(33),
+            ),
+        ] {
+            assert_eq!(Irk::parse_hex(input), Err(want), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn irk_hides_and_reveals_only_on_request() {
+        let k = Irk::from_bytes(Zeroizing::new([0x0f; 16]));
+        assert_eq!(format!("{k:?}"), "Irk(..)");
+        assert_eq!(k.to_hex().as_str(), "0f".repeat(16));
+    }
+
+    #[test]
+    fn irk_equality_compares_every_byte() {
+        let mut other = [7_u8; 16];
+        assert_eq!(
+            Irk::from_bytes(Zeroizing::new([7; 16])),
+            Irk::from_bytes(Zeroizing::new(other))
+        );
+        if let Some(last) = other.last_mut() {
+            *last = 8;
+        }
+        assert_ne!(
+            Irk::from_bytes(Zeroizing::new([7; 16])),
+            Irk::from_bytes(Zeroizing::new(other))
+        );
+    }
+
+    #[test]
+    fn only_rpas_resolve() {
+        let k = irk("c80ed1ce914e18df787db6f4972cb293");
+        let good = BdAddr::parse("74:18:8B:93:B7:B1").unwrap();
+        assert!(good.is_rpa());
+        assert!(resolves(&k, good));
+        assert!(!resolves(&k, BdAddr::parse("10:18:8B:93:B7:B1").unwrap()));
+    }
+
+    /// An IRK written as 2.1 accepted it: optional `0x`, any mix of `:`/`-` and case, padding.
+    fn irk_text() -> impl Strategy<Value = (String, [u8; 16])> {
+        (
+            any::<[u8; 16]>(),
+            any::<bool>(),
+            prop::collection::vec(prop::sample::select(vec!["", "", ":", "-"]), 16),
+            any::<bool>(),
+            "[ \t\n]{0,2}",
+        )
+            .prop_map(|(key, prefix, seps, upper, pad)| {
+                let mut text = format!("{pad}{}", if prefix { "0x" } else { "" });
+                for (byte, sep) in key.iter().zip(seps) {
+                    if upper {
+                        write!(text, "{byte:02X}").unwrap();
+                    } else {
+                        write!(text, "{byte:02x}").unwrap();
+                    }
+                    text.push_str(sep);
+                }
+                text.push_str(&pad);
+                (text, key)
+            })
     }
 
     proptest! {
         #[test]
-        fn generated_rpa_always_resolves(key: [u8; 16], prand_tail: [u8; 2], top in 0u8..64) {
-            let irk = Irk(key);
-            let prand = [0x40 | top, prand_tail[0], prand_tail[1]];
-            let [h0, h1, h2] = ah(&irk, prand);
-            let addr = BdAddr([prand[0], prand[1], prand[2], h0, h1, h2]);
-            prop_assert!(resolve(&irk, addr));
+        fn generated_rpas_resolve(key: [u8; 16], prand in any::<[u8; 3]>()) {
+            let k = Irk::from_bytes(Zeroizing::new(key));
+            let [p0, p1, p2] = prand;
+            let p0 = (p0 & 0x3f) | 0x40;
+            let [h0, h1, h2] = ah(&k, [p0, p1, p2]);
+            prop_assert!(resolves(&k, BdAddr::from_octets([p0, p1, p2, h0, h1, h2])));
         }
 
         #[test]
-        fn display_parse_round_trip(octets: [u8; 6]) {
-            let addr = BdAddr(octets);
-            prop_assert_eq!(addr.to_string().parse::<BdAddr>(), Ok(addr));
+        fn matching_hash_without_rpa_bits_does_not_resolve(
+            key: [u8; 16],
+            prand in any::<[u8; 3]>(),
+            top in prop::sample::select(vec![0b00_u8, 0b10, 0b11]),
+        ) {
+            // The hash matches, so only the address-type check can reject it.
+            let k = Irk::from_bytes(Zeroizing::new(key));
+            let [p0, p1, p2] = prand;
+            let p0 = (p0 & 0x3f) | (top << 6);
+            let [h0, h1, h2] = ah(&k, [p0, p1, p2]);
+            let addr = BdAddr::from_octets([p0, p1, p2, h0, h1, h2]);
+            prop_assert!(!addr.is_rpa());
+            prop_assert!(!resolves(&k, addr));
         }
 
         #[test]
-        fn parsers_never_panic(s in ".{0,64}") {
-            let _irk = s.parse::<Irk>();
-            let _addr = s.parse::<BdAddr>();
+        fn valid_irk_text_parses_to_its_key((text, key) in irk_text()) {
+            prop_assert_eq!(Irk::parse_hex(&text), Ok(Irk::from_bytes(Zeroizing::new(key))));
+        }
+
+        #[test]
+        fn to_hex_round_trips(key: [u8; 16]) {
+            let k = Irk::from_bytes(Zeroizing::new(key));
+            prop_assert_eq!(k.to_hex().len(), 32);
+            prop_assert_eq!(Irk::parse_hex(&k.to_hex()), Ok(k));
+        }
+
+        #[test]
+        fn arbitrary_text_parses_only_to_round_tripping_keys(s in "[0-9a-fA-F:\\-xg \u{e9}\u{6f22}\u{1f600}]{0,40}") {
+            if let Ok(k) = Irk::parse_hex(&s) {
+                prop_assert_eq!(Irk::parse_hex(&k.to_hex()), Ok(k));
+            }
         }
     }
 }

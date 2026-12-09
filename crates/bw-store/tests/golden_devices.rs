@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use bw_decode::rpa::Irk;
+use bw_decode::Irk;
 use bw_model::{Confidence, Device, LinkMethod, Radio, UtcMs};
 use bw_store::{DbKey, Observation, Options, Store};
 use serde_json::{Value, json};
@@ -22,7 +22,14 @@ use rusqlite as _;
 use serde as _;
 use sha2 as _;
 use thiserror as _;
-use zeroize as _;
+use zeroize::Zeroizing;
+
+/// An instant from test data. Test data stays inside [`UtcMs`]'s range (ADR-028); a value
+/// outside it is a broken test and fails it.
+#[expect(clippy::unwrap_used, reason = "out-of-range test data is a test bug")]
+fn utc(ms: i64) -> UtcMs {
+    UtcMs::from_millis(ms).unwrap()
+}
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -136,8 +143,8 @@ fn upsert_matches_python() -> TestResult {
                 .map_err(|_| "irk length")?;
             store.add_irk_key(
                 k[0].as_str().unwrap_or_default(),
-                &Irk::from_bytes(bytes),
-                UtcMs::EPOCH,
+                &Irk::from_bytes(Zeroizing::new(bytes)),
+                UtcMs::MIN,
             )?;
         }
         let map: Vec<(String, String)> = serde_json::from_value(sc["vendor_map"].clone())?;
@@ -153,7 +160,7 @@ fn upsert_matches_python() -> TestResult {
         })?;
         for (i, step) in sc["steps"].as_array().into_iter().flatten().enumerate() {
             steps += 1;
-            let now = UtcMs::from_millis(step["t"].as_i64().unwrap_or_default());
+            let now = utc(step["t"].as_i64().unwrap_or_default());
             let (_, is_new) = store.upsert_device(observation(&step["obs"]), now)?;
             let addr = step["obs"]["address"].as_str().unwrap_or_default();
             let d = store.get_device(addr)?.ok_or("device missing")?;

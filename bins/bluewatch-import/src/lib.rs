@@ -99,9 +99,9 @@ impl LocalClock for ZoneClock {
         let amb = self.0.to_ambiguous_timestamp(dt);
         let ms = |ts: jiff::Timestamp| UtcMs::from_millis(ts.as_millisecond());
         if matches!(amb.offset(), AmbiguousOffset::Fold { .. }) {
-            Some((ms(amb.earlier().ok()?), ms(amb.later().ok()?)))
+            Some((ms(amb.earlier().ok()?)?, ms(amb.later().ok()?)?))
         } else {
-            let ts = ms(amb.compatible().ok()?);
+            let ts = ms(amb.compatible().ok()?)?;
             Some((ts, ts))
         }
     }
@@ -113,7 +113,8 @@ pub fn now() -> UtcMs {
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    UtcMs::from_millis(i64::try_from(ms).unwrap_or(i64::MAX))
+    // A clock past year 9999 reads as the last valid instant (ADR-028).
+    UtcMs::from_millis(i64::try_from(ms).unwrap_or(i64::MAX)).unwrap_or(UtcMs::MAX)
 }
 
 /// Imports `source` into the store at `target` (created if missing, keyed by `key_file`),

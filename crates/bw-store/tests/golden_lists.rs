@@ -24,6 +24,13 @@ use sha2 as _;
 use thiserror as _;
 use zeroize as _;
 
+/// An instant from test data. Test data stays inside [`UtcMs`]'s range (ADR-028); a value
+/// outside it is a broken test and fails it.
+#[expect(clippy::unwrap_used, reason = "out-of-range test data is a test bug")]
+fn utc(ms: i64) -> UtcMs {
+    UtcMs::from_millis(ms).unwrap()
+}
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -52,12 +59,12 @@ fn setup(store: &Store, sc: &Value) -> TestResult {
         }
         Ok(())
     })?;
-    let mut now = UtcMs::EPOCH;
+    let mut now = UtcMs::MIN;
     for step in sc["setup"].as_array().into_iter().flatten() {
         let a = s(&step["address"]);
         match s(&step["op"]) {
             "upsert" => {
-                now = UtcMs::from_millis(step["t"].as_i64().unwrap_or_default());
+                now = utc(step["t"].as_i64().unwrap_or_default());
                 let obs = Observation {
                     address: a.to_owned(),
                     vendor: step["vendor"].as_str().map(str::to_owned),
@@ -172,7 +179,7 @@ fn compare(failures: &mut Vec<String>, what: &str, want: &Value, got: &Value) {
 }
 
 fn check(store: &Store, sc: &Value, n: i64, failures: &mut Vec<String>) -> Res<usize> {
-    let now = UtcMs::from_millis(sc["now"].as_i64().unwrap_or_default());
+    let now = utc(sc["now"].as_i64().unwrap_or_default());
     let mut checks = 0;
     for (i, q) in sc["queries"].as_array().into_iter().flatten().enumerate() {
         let dq = query_of(q);
@@ -220,8 +227,8 @@ fn check(store: &Store, sc: &Value, n: i64, failures: &mut Vec<String>) -> Res<u
     for (i, sq) in sc["searches"].as_array().into_iter().flatten().enumerate() {
         let hits = store.search_devices(
             sq["text"].as_str(),
-            sq["from"].as_i64().map(UtcMs::from_millis),
-            sq["to"].as_i64().map(UtcMs::from_millis),
+            sq["from"].as_i64().map(utc),
+            sq["to"].as_i64().map(utc),
         )?;
         let got = Value::from(
             hits.iter()
@@ -250,9 +257,7 @@ fn check(store: &Store, sc: &Value, n: i64, failures: &mut Vec<String>) -> Res<u
             .flatten()
             .filter_map(Value::as_str)
             .collect();
-        let since = UtcMs::from_millis(
-            now.as_millis() - p["minutes"].as_i64().unwrap_or_default() * 60_000,
-        );
+        let since = utc(now.as_millis() - p["minutes"].as_i64().unwrap_or_default() * 60_000);
         let limit = usize::try_from(p["limit_used"].as_u64().unwrap_or(25))?;
         compare(
             failures,

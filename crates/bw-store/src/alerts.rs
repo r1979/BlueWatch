@@ -38,9 +38,9 @@ fn alert_from_row(r: &Row<'_>) -> rusqlite::Result<(TypeAlert, String)> {
             alerted_type: r.get(2)?,
             current_type: r.get(3)?,
             reason: AlertReason::Type,
-            first: UtcMs::from_millis(r.get(5)?),
-            last: UtcMs::from_millis(r.get(6)?),
-            dismissed: r.get::<_, Option<i64>>(7)?.map(UtcMs::from_millis),
+            first: crate::utc(r.get(5)?)?,
+            last: crate::utc(r.get(6)?)?,
+            dismissed: crate::utc_opt(r.get(7)?)?,
             friendly_name: r.get(8)?,
             vendor: r.get(9)?,
             watched: r.get::<_, Option<i64>>(10)?.map(|w| w != 0),
@@ -242,7 +242,7 @@ impl Store {
                  WHERE s.at_ms >= ?1 AND s.at_ms < ?2 ORDER BY s.at_ms, s.id",
             )?;
             let rows = st.query_map([start.as_millis(), end.as_millis()], |r| {
-                Ok(CrowdRow { address: r.get(0)?, at: UtcMs::from_millis(r.get(1)?), rssi: r.get(2)?, device_type: r.get(3)? })
+                Ok(CrowdRow { address: r.get(0)?, at: crate::utc(r.get(1)?)?, rssi: r.get(2)?, device_type: r.get(3)? })
             })?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
@@ -282,7 +282,7 @@ impl Store {
                 [minutes],
                 |r| r.get(0),
             )?;
-            Ok(v.map(UtcMs::from_millis))
+            Ok(crate::utc_opt(v)?)
         })
     }
 
@@ -300,7 +300,7 @@ impl Store {
             let rows = st.query_map(params![minutes, since.as_millis()], |r| {
                 let n = |i| r.get::<_, i64>(i).map(i64::unsigned_abs);
                 Ok((
-                    UtcMs::from_millis(r.get(0)?),
+                    crate::utc(r.get(0)?)?,
                     CrowdCounts {
                         people: n(1)?,
                         devices: n(2)?,
@@ -331,9 +331,7 @@ impl Store {
             Ok(rows.collect::<Result<_, _>>()?)
         })?;
         for (at, people) in rows {
-            if let Some(slot) =
-                bucket_of(bounds, UtcMs::from_millis(at)).and_then(|i| out.get_mut(i))
-            {
+            if let Some(slot) = bucket_of(bounds, crate::utc(at)?).and_then(|i| out.get_mut(i)) {
                 *slot = (*slot).max(people.unsigned_abs());
             }
         }
