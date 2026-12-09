@@ -23,7 +23,8 @@ CREATE INDEX idx_identities_name ON identities (name COLLATE NOCASE);
 
 -- One row per address heard (Bluetooth, Wi-Fi, LAN, sub-GHz key, LoRa key).
 CREATE TABLE devices (
-    id                   INTEGER PRIMARY KEY,
+    -- AUTOINCREMENT: ids are never reused, so hourly_seen can outlive a forgotten device.
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
     address              TEXT    NOT NULL UNIQUE,
     radio                TEXT    NOT NULL DEFAULT 'ble'
                          CHECK (radio IN ('ble', 'classic', 'both', 'wifi', 'lan', 'rf', 'lora')),
@@ -102,7 +103,8 @@ CREATE INDEX idx_sightings_time ON sightings (at_ms);
 -- One row per device per UTC hour it was seen; kept long-term for statistics.
 CREATE TABLE hourly_seen (
     hour_ms    INTEGER NOT NULL,
-    device_id  INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+    -- No foreign key: presence history stays when a device is forgotten.
+    device_id  INTEGER NOT NULL,
     PRIMARY KEY (hour_ms, device_id)
 ) WITHOUT ROWID;
 CREATE INDEX idx_hourly_seen_device ON hourly_seen (device_id, hour_ms);

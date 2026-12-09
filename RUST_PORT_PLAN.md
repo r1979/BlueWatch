@@ -643,6 +643,8 @@ Python is not patched. Parity tests exclude these explicitly.
 | D5 | `upsert_device` merges service UUIDs through `set()`: the stored order, and the classification that reads it, depend on `PYTHONHASHSEED` | `db.py:upsert_device` | first-heard order; the store exporter pins 2.1's `set` to that order |
 | D6 | `upsert_device` returns the row read before `_refresh_auto_type`, so the caller sees the previous automatic type | `db.py:upsert_device` | returns the row after the refresh |
 | D7 | the same IRK can be added twice, under two labels (the newest label wins) | `db.py:add_irk_key` | refused (`DuplicateIrk`), by a keyed tag |
+| D8 | a merge or unmerge by hand keeps the old `identity_link_method` (an IRK-linked address merged by hand still reads "irk") | `db.py:merge_devices_into_identity`, `unmerge_device` | cleared: the link is by hand; the store exporter pins 2.1 to that |
+| D9 | a blank vendor, name or type set by hand is stored as `""` | `db.py:set_device_vendor` and setters | stored as NULL |
 
 ---
 

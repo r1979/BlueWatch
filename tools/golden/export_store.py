@@ -272,6 +272,115 @@ async def run_scenario(db, n: int, pool: dict, rng: random.Random) -> dict:
     return {"scenario": n, "irks": irks, "vendor_map": vendor_map, "steps": steps}
 
 
+EDIT_SCENARIOS = 80
+TYPES = ["phone", "audio", "watch", "tracker", "smart", "my-custom-type"]
+
+
+def edit_snapshot(dev) -> dict | None:
+    if dev is None:
+        return None
+    return {
+        "vendor": dev.vendor,
+        "friendly_name": dev.friendly_name,
+        "device_type": dev.device_type,
+        "manual_confidence": dev.manual_confidence,
+        "ignored": dev.ignored,
+        "watched": dev.watched,
+        "notes": dev.notes,
+        "new_device_notified": dev.new_device_notified,
+        "notify_arrive": dev.notify_arrive,
+        "notify_arrive_expires_ms": to_ms(dev.notify_arrive_expires_at),
+        "notify_depart": dev.notify_depart,
+        "notify_depart_expires_ms": to_ms(dev.notify_depart_expires_at),
+        "identity_link_method": dev.identity_link_method,
+        "identity_mac_count": dev.identity_mac_count if dev.identity_id else None,
+        "total_sightings": dev.total_sightings,
+        "last_seen_ms": to_ms(dev.last_seen),
+    }
+
+
+async def run_edit_scenario(db, n: int, pool: dict, rng: random.Random) -> dict:
+    """Upserts interleaved with every operator setter, merge, unmerge and forget."""
+    import aiosqlite
+
+    macs = [random_mac(rng, rng.random() < 0.5) for _ in range(rng.randrange(3, 8))]
+    names = [rng.choice(pool["names"]) for _ in range(3)]
+    steps = []
+    t = START_MS + n * 86_400_000
+    for _ in range(rng.randrange(8, 30)):
+        t += rng.choice([1_000, 60_000, 3_600_000, 86_400_000, 10 * 86_400_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        mac = rng.choice(macs)
+        op = rng.choice(["upsert"] * 6 + [
+            "set_friendly_name", "set_ignored", "set_watched", "set_device_type",
+            "set_device_confidence", "set_device_vendor", "set_device_notes",
+            "mark_new_device_notified", "set_device_notify", "merge", "unmerge", "forget",
+        ])
+        step = {"t": t, "op": op, "address": mac}
+        if op == "upsert":
+            name = rng.choice(names) if rng.random() < 0.4 else None
+            mfg = rng.choice(pool["mfg"]) if rng.random() < 0.5 else []
+            step["name"] = name
+            step["manufacturer_data"] = mfg
+            await db.upsert_device(mac, friendly_name=name, rssi=-60,
+                                   manufacturer_data={k: bytes.fromhex(v) for k, v in mfg} or None)
+        elif op == "set_friendly_name":
+            step["value"] = rng.choice(names)
+            await db.set_friendly_name(mac, step["value"])
+        elif op in ("set_ignored", "set_watched"):
+            step["value"] = rng.random() < 0.5
+            await getattr(db, op)(mac, step["value"])
+        elif op == "set_device_type":
+            step["value"] = rng.choice(TYPES)
+            await db.set_device_type(mac, step["value"])
+        elif op == "set_device_confidence":
+            step["value"] = rng.choice([None, "low", "medium", "high"])
+            await db.set_device_confidence(mac, step["value"])
+        elif op == "set_device_vendor":
+            # 2.1 stores a blank vendor as ""; the port clears it (plan §11 D9): not drawn.
+            step["value"] = rng.choice(pool["vendors"]) if rng.random() < 0.8 else None
+            await db.set_device_vendor(mac, step["value"])
+        elif op == "set_device_notes":
+            step["value"] = rng.choice([None, "", "parked outside", "neighbour's"])
+            await db.set_device_notes(mac, step["value"])
+        elif op == "mark_new_device_notified":
+            await db.mark_new_device_notified(mac)
+        elif op == "set_device_notify":
+            if rng.random() < 0.2:
+                mac = step["address"] = random_mac(rng, False)  # not heard yet
+                macs.append(mac)
+            step["event"] = rng.choice(["arrive", "depart"])
+            step["mode"] = rng.choice([None, "off", "always", "temp"])
+            step["hours"] = rng.choice([1, 6, 24]) if step["mode"] == "temp" else None
+            await db.set_device_notify(mac, step["event"], step["mode"], step["hours"])
+        elif op == "merge":
+            group = rng.sample(macs, rng.randrange(1, min(4, len(macs)) + 1))
+            step["addresses"] = group
+            step["name"] = rng.choice(names + ["Merged by hand"])
+            await db.merge_devices_into_identity(group, step["name"])
+            # 2.1 leaves the old link method on a hand merge; the port clears it (§11 D8).
+            async with aiosqlite.connect(db.DB_PATH) as c:
+                await c.executemany(
+                    "UPDATE devices SET identity_link_method = NULL WHERE mac = ?", [(m,) for m in group])
+                await c.commit()
+        elif op == "unmerge":
+            await db.unmerge_device(mac)
+            async with aiosqlite.connect(db.DB_PATH) as c:
+                await c.execute("UPDATE devices SET identity_link_method = NULL WHERE mac = ?", (mac,))
+                await c.commit()
+        elif op == "forget":
+            step["days"] = rng.choice([0, 1, 7, 30])
+            step["result"] = await db.forget_inactive_devices(step["days"])
+        async with aiosqlite.connect(db.DB_PATH) as c:
+            async with c.execute("SELECT name, vendor FROM name_vendor_map ORDER BY name") as cur:
+                step["vendor_map"] = [list(r) for r in await cur.fetchall()]
+            async with c.execute("SELECT count(*) FROM hourly_seen") as cur:
+                step["hourly_rows"] = (await cur.fetchone())[0]
+        step["devices"] = {m: edit_snapshot(await db.get_device(m)) for m in sorted(set(macs))}
+        steps.append(step)
+    return {"scenario": n, "steps": steps}
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -286,6 +395,15 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_scenario(db, n, pool, rng), sort_keys=True))
     (OUT / "store_devices.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 1)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in range(EDIT_SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"e{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_edit_scenario(db, n, pool, rng), sort_keys=True))
+    (OUT / "store_edits.jsonl").write_text("\n".join(lines) + "\n")
 
 
 asyncio.run(main())

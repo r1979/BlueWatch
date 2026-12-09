@@ -6,6 +6,7 @@
 //! transaction; reads use a pool of read-only connections (WAL).
 #![warn(missing_docs)]
 
+mod device_edit;
 mod devices;
 mod irk;
 mod key;
@@ -20,6 +21,7 @@ use std::time::Duration;
 use r2d2_sqlite::SqliteConnectionManager;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
+pub use device_edit::{NotifyEvent, NotifyOverride};
 pub use devices::Observation;
 pub use irk::IrkEntry;
 pub use key::{DbKey, KEY_LEN, KeyProvider, KeyfileProvider};
@@ -74,6 +76,9 @@ pub enum Error {
     /// That Identity Resolving Key is already stored.
     #[error("identity resolving key already stored")]
     DuplicateIrk,
+    /// An argument out of range.
+    #[error("invalid argument: {0}")]
+    Invalid(&'static str),
     /// A stored value does not have the shape the schema promises.
     #[error("corrupt stored value: {0}")]
     Corrupt(String),

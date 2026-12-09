@@ -14,7 +14,7 @@ use zeroize as _;
 
 use bw_decode::rpa::Irk;
 use bw_model::UtcMs;
-use bw_store::{DbKey, Error, Observation, Options, Result, Store};
+use bw_store::{DbKey, Error, NotifyEvent, NotifyOverride, Observation, Options, Result, Store};
 use rusqlite::params;
 
 fn key(b: u8) -> DbKey {
@@ -35,7 +35,7 @@ fn creates_migrates_and_reopens() -> Result<()> {
         assert_eq!(s.path(), path);
         let tables: i64 = s.read(|c| {
             Ok(c.query_row(
-                "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'refinery%'",
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'refinery%' AND name NOT LIKE 'sqlite%'",
                 [],
                 |r| r.get(0),
             )?)
@@ -177,5 +177,54 @@ fn upsert_counts_sightings_and_reads_back() -> Result<()> {
     let hours: i64 =
         s.read(|c| Ok(c.query_row("SELECT count(*) FROM hourly_seen", [], |r| r.get(0))?))?;
     assert_eq!(hours, 1);
+    Ok(())
+}
+
+#[test]
+fn edits_refuse_bad_input_and_forget_keeps_history() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("e.db"), &key(6), Options::default())?;
+    let a = "00:11:22:33:44:66";
+    let now = UtcMs::from_millis(10 * 86_400_000);
+    assert!(matches!(
+        s.merge_devices_into_identity(&[], "x", now),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.set_device_notify(
+            a,
+            NotifyEvent::Arrive,
+            Some(NotifyOverride::Until(now)),
+            now
+        ),
+        Err(Error::Invalid(_))
+    ));
+    s.upsert_device(
+        Observation {
+            address: a.into(),
+            ..Observation::default()
+        },
+        UtcMs::from_millis(1),
+    )?;
+    assert!(matches!(
+        s.set_device_group(a, Some(99)),
+        Err(Error::Sql(_))
+    ));
+    s.set_device_vendor(a, Some("   "))?;
+    assert_eq!(s.get_device(a)?.and_then(|d| d.vendor), None);
+    let id = s.merge_devices_into_identity(&[a], "Car", now)?;
+    assert_eq!(s.find_identity_by_name("car")?, Some(id));
+    assert_eq!(s.forget_inactive_devices(1, now)?, 0, "in an identity");
+    s.unmerge_device(a)?;
+    assert_eq!(
+        s.forget_inactive_devices(0, now)?,
+        0,
+        "zero days forgets nothing"
+    );
+    assert_eq!(s.forget_inactive_devices(1, now)?, 1);
+    assert!(s.get_device(a)?.is_none());
+    let hours: i64 =
+        s.read(|c| Ok(c.query_row("SELECT count(*) FROM hourly_seen", [], |r| r.get(0))?))?;
+    assert_eq!(hours, 1, "presence history outlives the device");
     Ok(())
 }
