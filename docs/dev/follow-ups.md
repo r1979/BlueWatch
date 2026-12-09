@@ -20,7 +20,7 @@ items from here when their trigger arrives; remove an item in the same commit th
 
 | Item | Trigger |
 | ---- | ------- |
-| Port `advdecode` and `classifier`, moving them into `PORTED` in the golden test | next decoder work (largest parity risk) |
+| Port `classifier`, moving it into `PORTED` in the golden test (extend its corpus first, as for advdecode) | next decoder work (largest parity risk) |
 | One end-to-end slice (adapter trait + fake → bw-decode → bw-store) to exercise dependency, purity and async rules on real code | first adapter/store work |
 | Redacted form for `BdAddr` in logs (e.g. `addr.redacted()`); `Debug` stays full by decision | before `tracing` lands |
 | Per-IRK cached AES key schedule in a resolver, with a benchmark against 2.1 | scan/resolve loop port |

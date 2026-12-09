@@ -16,11 +16,12 @@
 // Dependencies of the library or of other test targets; unused in this one.
 use aes as _;
 use proptest as _;
+use serde as _;
 use subtle as _;
 use thiserror as _;
 use zeroize::Zeroizing;
 
-use bw_decode::{Irk, ah, resolves};
+use bw_decode::{Advert, Irk, ah, decode_adv_state, resolves};
 use bw_model::BdAddr;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -28,9 +29,9 @@ use std::fs;
 use std::path::PathBuf;
 
 /// Fixtures with a Rust port, compared case by case.
-const PORTED: &[&str] = &["rpa.jsonl"];
+const PORTED: &[&str] = &["rpa.jsonl", "advdecode.jsonl"];
 /// Fixtures still waiting for their port, with the minimum case count they must keep.
-const SHAPE_ONLY: &[(&str, usize)] = &[("advdecode.jsonl", 500), ("classifier.jsonl", 2500)];
+const SHAPE_ONLY: &[(&str, usize)] = &[("classifier.jsonl", 2500)];
 
 fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")
@@ -119,6 +120,64 @@ fn hex<const N: usize>(s: &str, at: &str) -> [u8; N] {
     out
 }
 
+/// Bytes from a fixture's plain hex string (any length).
+fn hex_bytes(s: &str, at: &str) -> Vec<u8> {
+    assert!(
+        s.len().is_multiple_of(2) && s.is_ascii(),
+        "{at}: odd or non-ASCII hex {s:?}"
+    );
+    s.as_bytes()
+        .chunks_exact(2)
+        .map(|pair| {
+            let pair = std::str::from_utf8(pair).unwrap();
+            u8::from_str_radix(pair, 16)
+                .unwrap_or_else(|e| panic!("{at}: {pair:?} is not hex: {e}"))
+        })
+        .collect()
+}
+
+/// `decode_adv_state` on a fixture input; 2.1 returned `None` for no blocks.
+fn adv_state(input: &Value, at: &str) -> Value {
+    let mfg: Vec<(u16, Vec<u8>)> = input["manufacturer_data"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(k, v)| {
+            let id = u16::from_str_radix(k.trim_start_matches("0x"), 16)
+                .unwrap_or_else(|e| panic!("{at}: company id {k:?}: {e}"));
+            (id, hex_bytes(v.as_str().unwrap(), at))
+        })
+        .collect();
+    let svc: Vec<(String, Vec<u8>)> = input["service_data"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(k, v)| (k.clone(), hex_bytes(v.as_str().unwrap(), at)))
+        .collect();
+    let uuids: Vec<&str> = input["service_uuids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|u| u.as_str().unwrap())
+        .collect();
+    let mfg_refs: Vec<(u16, &[u8])> = mfg.iter().map(|(k, v)| (*k, v.as_slice())).collect();
+    let svc_refs: Vec<(&str, &[u8])> = svc
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_slice()))
+        .collect();
+    let blocks = decode_adv_state(&Advert {
+        manufacturer_data: &mfg_refs,
+        service_data: &svc_refs,
+        service_uuids: &uuids,
+        name: input["name"].as_str(),
+    });
+    if blocks.is_empty() {
+        Value::Null
+    } else {
+        serde_json::to_value(blocks).unwrap()
+    }
+}
+
 /// The Rust port's answer for one 2.1 case, in the fixture's output encoding.
 fn port(case: &Value, at: &str) -> Value {
     let input = &case["input"];
@@ -141,6 +200,7 @@ fn port(case: &Value, at: &str) -> Value {
             // the unit tests in rpa.rs check Length vs NotHex exactly.
             Err(_) => serde_json::json!({ "err": "ValueError" }),
         },
+        "decode_adv_state" => adv_state(input, at),
         other => panic!("{at}: fixture function {other} has no port"),
     }
 }
