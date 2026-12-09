@@ -1,41 +1,23 @@
 #!/usr/bin/env python3
 """Enforce the crate dependency direction from RUST_PORT_PLAN.md §2.3.
 
-model <- decode <- {store, radio-*, hci} <- core <- server; the UI depends only on
-model, client and ui-core. Any internal edge not listed in ALLOWED fails the check.
+model <- decode <- {store, radio-*} <- core <- server; only bluewatch-hci links bw-hci
+(ADR-026); the UI depends only on model, client and ui-core. Allowed edges and crate roles
+live in tools/rust/crates.toml; any internal edge not listed there fails the check. Works
+from any directory.
 """
 import json
+import os
+import pathlib
 import subprocess
 import sys
+import tomllib
 
-ALLOWED: dict[str, set[str]] = {
-    "bw-model": set(),
-    "bw-decode": {"bw-model"},
-    "bw-store": {"bw-model", "bw-decode"},
-    "bw-hci": {"bw-model"},
-    "bw-radio-ble": {"bw-model", "bw-decode"},
-    "bw-radio-wifi": {"bw-model", "bw-decode"},
-    "bw-radio-sdr": {"bw-model", "bw-decode"},
-    "bw-mesh": {"bw-model", "bw-decode"},
-    "bw-net": {"bw-model"},
-    "bw-card": {"bw-model"},
-    "bw-anchor": {"bw-model"},
-    "bw-auth": {"bw-model", "bw-store"},
-    "bw-evidence": {"bw-model", "bw-decode", "bw-store", "bw-hci", "bw-card", "bw-anchor"},
-    "bw-core": {
-        "bw-model", "bw-decode", "bw-store", "bw-hci", "bw-radio-ble", "bw-radio-wifi",
-        "bw-radio-sdr", "bw-mesh", "bw-net", "bw-evidence",
-    },
-    "bw-server": {"bw-model", "bw-store", "bw-core", "bw-auth", "bw-evidence"},
-    "bw-client": {"bw-model"},
-    "bw-ui-core": {"bw-model", "bw-client"},
-    "bw-ui": {"bw-model", "bw-client", "bw-ui-core"},
-    "bw-app": {"bw-model", "bw-client", "bw-ui-core"},
-    "bluewatch": {"bw-model", "bw-core", "bw-server", "bw-store", "bw-evidence"},
-    "bluewatch-ear": {"bw-model", "bw-decode", "bw-hci", "bw-net", "bw-radio-ble"},
-    "bluewatch-hci": {"bw-model", "bw-hci"},
-    "bluewatch-import": {"bw-model", "bw-store"},
-}
+os.chdir(pathlib.Path(__file__).resolve().parents[2])
+
+ROLES = {"pure", "platform-free", "adapter", "binary"}
+CRATES = tomllib.loads(pathlib.Path("tools/rust/crates.toml").read_text())["crates"]
+ALLOWED: dict[str, set[str]] = {name: set(c["deps"]) for name, c in CRATES.items()}
 
 
 def main() -> int:
@@ -48,7 +30,12 @@ def main() -> int:
     members = {p["name"] for p in meta["packages"]}
     errors = []
     for name in sorted(members - ALLOWED.keys()):
-        errors.append(f"{name}: workspace member missing from ALLOWED")
+        errors.append(f"{name}: workspace member missing from crates.toml")
+    for name in sorted(ALLOWED.keys() - members):
+        errors.append(f"{name}: in crates.toml but not a workspace member")
+    for name, c in sorted(CRATES.items()):
+        if c.get("role") not in ROLES:
+            errors.append(f"{name}: role {c.get('role')!r} is not one of {sorted(ROLES)}")
     for pkg in meta["packages"]:
         allowed = ALLOWED.get(pkg["name"], set())
         for dep in pkg["dependencies"]:

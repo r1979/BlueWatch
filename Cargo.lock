@@ -11,6 +11,7 @@ dependencies = [
  "cipher",
  "cpubits",
  "cpufeatures",
+ "zeroize",
 ]
 
 [[package]]
@@ -64,19 +65,19 @@ dependencies = [
 
 [[package]]
 name = "bluewatch"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bluewatch-ear"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bluewatch-hci"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bluewatch-import"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "borsh"
@@ -104,31 +105,31 @@ dependencies = [
 
 [[package]]
 name = "bw-anchor"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-app"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-auth"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-card"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-client"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-core"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-decode"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 dependencies = [
  "aes",
  "bw-model",
@@ -137,63 +138,68 @@ dependencies = [
  "hmac",
  "proptest",
  "regex",
+ "serde",
  "serde_json",
  "sha2",
+ "subtle",
  "thiserror",
+ "toml",
+ "zeroize",
 ]
 
 [[package]]
 name = "bw-evidence"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-hci"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-mesh"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-model"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "thiserror",
 ]
 
 [[package]]
 name = "bw-net"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-radio-ble"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-radio-sdr"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-radio-wifi"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-server"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-store"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-ui"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bw-ui-core"
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 
 [[package]]
 name = "bytes"
@@ -672,6 +678,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_spanned"
+version = "1.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
 name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -750,6 +765,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml"
+version = "1.2.3+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
+dependencies = [
+ "indexmap",
+ "serde_core",
+ "serde_spanned",
+ "toml_datetime",
+ "toml_parser",
+ "toml_writer",
+ "winnow",
+]
+
+[[package]]
 name = "toml_datetime"
 version = "1.1.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -778,6 +808,12 @@ checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
  "winnow",
 ]
+
+[[package]]
+name = "toml_writer"
+version = "1.2.0+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "typenum"
@@ -828,6 +864,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+dependencies = [
+ "zeroize_derive",
+]
+
+[[package]]
+name = "zeroize_derive"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

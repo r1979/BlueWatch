@@ -18,5 +18,9 @@ extend-exclude = [
 [default.extend-words]
 # Domain terms
 hci = "hci"
+# Unicode general category "Nd" (decimal digit), used by the Python text rules in bw-decode
+Nd = "Nd"
+# Part of a non-ASCII test name ("Caf\xe9") in the golden-fixture corpus
+Caf = "Caf"
 flor = "flor" # rtl_433 "Nice-Flor-s" remote
 TAK = "TAK"   # Team Awareness Kit, a Meshtastic device role

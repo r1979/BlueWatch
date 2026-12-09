@@ -5,14 +5,14 @@ members = ["crates/*", "bins/*"]
 exclude = ["spikes/*", "fuzz"]
 
 [workspace.package]
-version = "3.0.0-alpha.0"
+version = "3.29.0-alpha.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
 repository = "https://github.com/r1979/BlueWatch"
 
 [workspace.dependencies]
-# Internal crates. Allowed directions are enforced by tools/check_deps.py (plan §2.3).
+# Internal crates. Allowed directions are enforced by tools/rust/check_deps.py (plan §2.3).
 bw-model = { path = "crates/bw-model" }
 bw-decode = { path = "crates/bw-decode" }
 bw-store = { path = "crates/bw-store" }
@@ -34,23 +34,31 @@ bw-ui = { path = "crates/bw-ui" }
 bw-app = { path = "crates/bw-app" }
 
 # External crates: versions are pinned here only; crates opt in with `workspace = true`.
-aes = "0.9"
+# AES-128 for the Bluetooth ah() function (ADR-006: RustCrypto).
+aes = { version = "0.9", features = ["zeroize"] }
+proptest = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Error enums in library crates (AGENTS.md B§5.1).
+thiserror = "2"
+# Secret handling (AGENTS.md B§7.2): wipe on drop, constant-time comparison. RustCrypto.
+subtle = "2"
+zeroize = { version = "1", features = ["derive"] }
+# Reads tests/golden/exclusions.toml in parity tests.
+toml = "1"
 ctr = "0.10"
 ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
 hmac = "0.13"
-proptest = "1"
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
-serde = { version = "1", features = ["derive"] }
-thiserror = "2"
-serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
 
 # Workspace lints (plan §12.1). bw-hci repeats this table with `unsafe_code = "allow"`;
-# tools/check_lints.py keeps both in sync.
+# tools/rust/check_lints.py keeps both in sync.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 unused_crate_dependencies = "warn"
 unreachable_pub = "warn"
+missing_docs = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 
 [workspace.lints.clippy]

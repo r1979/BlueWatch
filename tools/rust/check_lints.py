@@ -3,8 +3,12 @@
 
 Cargo cannot override a single workspace lint, so bw-hci repeats the table (plan §2.9).
 """
+import os
+import pathlib
 import sys
 import tomllib
+
+os.chdir(pathlib.Path(__file__).resolve().parents[2])
 
 with open("Cargo.toml", "rb") as f:
     ws = tomllib.load(f)["workspace"]["lints"]

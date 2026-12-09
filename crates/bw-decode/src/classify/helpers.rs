@@ -7,7 +7,8 @@ use bw_model::{AppleActivity, DroneRemoteId, SamsungStatus};
 
 use super::{COMPANY_ID_APPLE, COMPANY_ID_SAMSUNG, Mfg, REMOTE_ID_APP_CODE, REMOTE_ID_UUID};
 use super::{norm_uuid, py_strip, sig_short, tables as t, walk_apple_tlvs};
-use crate::bytes::{arr, u8_at};
+use crate::bytes::u8_at;
+use crate::py::arr;
 
 // --- Remote ID (ASTM F3411) -----------------------------------------------------------------
 
