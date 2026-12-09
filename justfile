@@ -47,10 +47,14 @@ test:
     cargo nextest run --workspace --all-features --locked
     cargo test --workspace --all-features --doc --locked
 
-# Floor from plan §12.1; per-crate floors are added as those crates gain code. Binaries are
-# thin wiring covered by E2E tests, so they are left out of the line floor.
+# Coverage floors from plan §12.1: the workspace as a whole, and per crate from
+# tools/rust/coverage_floors.toml. Binaries are thin wiring covered by E2E tests, so they are
+# left out. One instrumented test run feeds both reports.
 coverage:
-    cargo llvm-cov nextest --workspace --all-features --locked --ignore-filename-regex '^.*/bins/' --fail-under-lines 80
+    cargo llvm-cov nextest --workspace --all-features --locked --no-report
+    cargo llvm-cov report --ignore-filename-regex '^.*/bins/' --fail-under-lines 80
+    cargo llvm-cov report --ignore-filename-regex '^.*/bins/' --json --summary-only --output-path target/llvm-cov-summary.json
+    python3 tools/rust/check_coverage.py target/llvm-cov-summary.json
 
 # Nightly compiler for cargo-fuzz only (ADR-025); the product builds on rust-toolchain.toml.
 fuzz_toolchain := "nightly-2026-12-01"
