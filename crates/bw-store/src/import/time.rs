@@ -25,8 +25,14 @@ pub struct LocalTime {
 /// Turns 2.1's local wall-clock times into UTC instants. `None` for a time the zone does
 /// not know how to place; ambiguous and skipped times are the implementation's to resolve.
 pub trait LocalClock {
-    /// The instant `t` names in the source's time zone.
-    fn to_utc(&self, t: &LocalTime) -> Option<UtcMs>;
+    /// The instants `t` names in the source's time zone, first pass then second pass.
+    /// Both are the same unless `t` falls in an hour repeated when the clocks go back.
+    fn passes(&self, t: &LocalTime) -> Option<(UtcMs, UtcMs)>;
+
+    /// The instant `t` names, reading a repeated hour as its first pass.
+    fn to_utc(&self, t: &LocalTime) -> Option<UtcMs> {
+        self.passes(t).map(|(first, _)| first)
+    }
 }
 
 fn num<T: std::str::FromStr>(s: &str, len: usize) -> Option<T> {

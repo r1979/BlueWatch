@@ -14,7 +14,7 @@ use bw_store::{
     Options, Store,
 };
 use jiff::civil::DateTime;
-use jiff::tz::TimeZone;
+use jiff::tz::{AmbiguousOffset, TimeZone};
 #[cfg(test)]
 use {rusqlite as _, serde_json as _};
 
@@ -57,8 +57,9 @@ pub enum Error {
 }
 
 /// 2.1's wall-clock times in a time zone. A time in the repeated hour when the clocks go
-/// back reads as its first pass; a time in the skipped hour when they go forward reads as
-/// if the clocks had not moved yet (jiff's "compatible" rule, as Python's `fold=0`).
+/// back has both passes (the importer picks one by row order where it can, else the
+/// first); a time in the skipped hour when they go forward reads as if the clocks had not
+/// moved yet (jiff's "compatible" rule, as Python's `fold=0`).
 #[derive(Debug, Clone)]
 pub struct ZoneClock(TimeZone);
 
@@ -84,7 +85,7 @@ impl ZoneClock {
 }
 
 impl LocalClock for ZoneClock {
-    fn to_utc(&self, t: &LocalTime) -> Option<UtcMs> {
+    fn passes(&self, t: &LocalTime) -> Option<(UtcMs, UtcMs)> {
         let dt = DateTime::new(
             t.year,
             t.month,
@@ -95,8 +96,14 @@ impl LocalClock for ZoneClock {
             t.micros.checked_mul(1000)?,
         )
         .ok()?;
-        let ts = self.0.to_ambiguous_timestamp(dt).compatible().ok()?;
-        Some(UtcMs::from_millis(ts.as_millisecond()))
+        let amb = self.0.to_ambiguous_timestamp(dt);
+        let ms = |ts: jiff::Timestamp| UtcMs::from_millis(ts.as_millisecond());
+        if matches!(amb.offset(), AmbiguousOffset::Fold { .. }) {
+            Some((ms(amb.earlier().ok()?), ms(amb.later().ok()?)))
+        } else {
+            let ts = ms(amb.compatible().ok()?);
+            Some((ts, ts))
+        }
     }
 }
 
@@ -201,6 +208,14 @@ mod tests {
         // 02:30 on 25 Oct 2026 happens twice; the first pass (CEST, +2) wins.
         assert_eq!(ms("2026-10-25T02:30:00"), Some(1_792_888_200_000));
         assert_eq!(ms("2026-10-25T03:30:00"), Some(1_792_895_400_000));
+        let both = c
+            .passes(&lt("2026-10-25T02:30:00"))
+            .map(|(a, b)| (a.as_millis(), b.as_millis()));
+        assert_eq!(both, Some((1_792_888_200_000, 1_792_891_800_000)));
+        let once = c
+            .passes(&lt("2026-10-25T03:30:00"))
+            .map(|(a, b)| (a.as_millis(), b.as_millis()));
+        assert_eq!(once, Some((1_792_895_400_000, 1_792_895_400_000)));
         // 02:30 on 29 Mar 2026 never happens; read with the offset before the change (+1).
         assert_eq!(ms("2026-03-29T02:30:00"), Some(1_774_747_800_000));
         assert_eq!(ms("0000-00-00T00:00:00"), None);

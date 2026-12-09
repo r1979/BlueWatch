@@ -489,6 +489,8 @@ INSERT INTO "mesh_messages" VALUES(22,'2026-10-28T09:48:40.500000','meshtastic',
 INSERT INTO "mesh_messages" VALUES(23,'2026-10-28T17:32:20.500000','meshcore','Public',73,NULL,'net','net a_b ping',-85.0,NULL,1,0,NULL);
 INSERT INTO "mesh_messages" VALUES(24,'2026-10-28T19:11:00.500000','aprs','LongFast',199,NULL,'ÆØÅ','net',-58.0,NULL,NULL,0,'a1,b2');
 INSERT INTO "mesh_messages" VALUES(25,'2026-10-29T00:20:40.500000','aprs','LongFast',232,NULL,'50%','a_b ping back\slash',NULL,-18.0,NULL,0,'a1,b2');
+INSERT INTO "mesh_messages" VALUES(26,'2026-10-25T02:40:00','meshtastic',NULL,NULL,NULL,NULL,'late',NULL,NULL,NULL,0,NULL);
+INSERT INTO "mesh_messages" VALUES(27,'2026-10-25T02:20:00','meshtastic',NULL,NULL,NULL,NULL,'later',NULL,NULL,NULL,0,NULL);
 CREATE TABLE mesh_nodes (
     network TEXT NOT NULL,
     node TEXT NOT NULL,
@@ -903,7 +905,7 @@ INSERT INTO "sightings" VALUES(5,'5E:87:E1:66:FD:88','2026-10-25T01:02:20.500000
 INSERT INTO "sightings" VALUES(6,'20:DA:45:0A:81:8B','2026-10-25T02:02:20.500000',-51);
 INSERT INTO "sightings" VALUES(7,'0C:A1:45:D2:00:4A','2026-10-25T02:12:20.500000',-53);
 INSERT INTO "sightings" VALUES(8,'20:DA:45:0A:81:8B','2026-10-25T02:12:20.500000',-42);
-INSERT INTO "sightings" VALUES(9,'0C:A1:45:D2:00:4A','2026-10-25T02:42:20.500000',-51);
+INSERT INTO "sightings" VALUES(9,'0C:A1:45:D2:00:4A','2026-10-25T02:05:20.500000',-51);
 INSERT INTO "sightings" VALUES(10,'F3:DB:AA:23:5D:01','2026-10-25T03:12:20.500000',-61);
 INSERT INTO "sightings" VALUES(11,'04:54:3B:DE:37:CF','2026-10-25T03:12:40.500000',-58);
 INSERT INTO "sightings" VALUES(12,'18:6F:8F:B3:6F:97','2026-10-25T03:18:00.500000',-51);
@@ -1283,7 +1285,7 @@ INSERT INTO "sqlite_sequence" VALUES('irk_keys',2);
 INSERT INTO "sqlite_sequence" VALUES('ears',1);
 INSERT INTO "sqlite_sequence" VALUES('identities',3);
 INSERT INTO "sqlite_sequence" VALUES('sightings',341);
-INSERT INTO "sqlite_sequence" VALUES('mesh_messages',25);
+INSERT INTO "sqlite_sequence" VALUES('mesh_messages',27);
 INSERT INTO "sqlite_sequence" VALUES('type_alerts',3);
 INSERT INTO "sqlite_sequence" VALUES('rf_log',5054);
 COMMIT;

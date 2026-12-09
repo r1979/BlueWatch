@@ -1065,6 +1065,21 @@ def local_ms(s) -> int | None:
         return None
 
 
+def in_order_ms(values) -> list[int | None]:
+    """Local times of rows 2.1 wrote in time order, in id order: a time in the repeated hour
+    reads as its second pass (fold=1) once the row kept before it is past the first."""
+    out, prev = [], None
+    for s in values:
+        first = local_ms(s)
+        if first is not None:
+            second = to_ms(datetime.fromisoformat(str(s)).replace(fold=1))
+            if second != first and prev is not None and prev > first:
+                first = second
+            prev = first
+        out.append(first)
+    return out
+
+
 def utc_ms(s) -> int | None:
     from datetime import timezone
 
@@ -1151,6 +1166,14 @@ async def build_import_source(db, pool: dict, rng: random.Random) -> None:
         await c.execute("INSERT INTO wigle_lookup_cache (mac, vendor, checked_at) VALUES "
                         "('00:11:22:33:44:55', 'Acme', '2026-10-25 01:15:00'), ('00:11:22:33:44:56', NULL, '2026-10-26 09:00:00')")
         await c.execute("INSERT INTO name_vendor_map (name, vendor) VALUES ('Pixel 9', 'Google')")
+        # The clocks going back: the last sighting in the repeated hour steps back into it
+        # (second pass), and two late messages land there after later ones (D16).
+        await c.execute("UPDATE sightings SET timestamp = '2026-10-25T02:05:20.500000' WHERE id = "
+                        "(SELECT id FROM sightings WHERE timestamp LIKE '2026-10-25T02%' ORDER BY id DESC LIMIT 1)")
+        await c.execute("INSERT INTO mesh_messages (received_at, network, text, repeats) SELECT "
+                        "'2026-10-25T02:40:00', network, 'late', 0 FROM mesh_messages ORDER BY id LIMIT 1")
+        await c.execute("INSERT INTO mesh_messages (received_at, network, text, repeats) SELECT "
+                        "'2026-10-25T02:20:00', network, 'later', 0 FROM mesh_messages ORDER BY id LIMIT 1")
         # What a long-lived 2.1 database can hold.
         await c.execute("INSERT INTO sightings (mac, timestamp, rssi) VALUES ('AA:AA:AA:AA:AA:AA', "
                         "'2026-10-25T10:00:00', -50), (?, 'yesterday', -40)", (macs[0],))
@@ -1183,8 +1206,9 @@ def expected_rows(con) -> dict:
                             for i, n, c, ic, p in q("SELECT id, name, color, icon, parent_id FROM device_groups ORDER BY id")]
     known = {m for (m,) in q("SELECT mac FROM devices WHERE bt_type IS NULL OR bt_type IN "
                              "('ble','classic','both','wifi','lan','rf','lora')")}
-    out["sightings"] = sorted([m, local_ms(ts), r] for m, ts, r in q("SELECT mac, timestamp, rssi FROM sightings")
-                              if m in known and local_ms(ts) is not None)
+    kept = [(m, ts, r) for m, ts, r in q("SELECT mac, timestamp, rssi FROM sightings ORDER BY id")
+            if m in known and local_ms(ts) is not None]
+    out["sightings"] = sorted([m, ms, r] for (m, _, r), ms in zip(kept, in_order_ms(ts for _, ts, _ in kept)))
     hours = set()
     for h, m in q("SELECT hour, mac FROM hourly_seen"):
         ms = local_ms(h)
@@ -1221,8 +1245,9 @@ def expected_rows(con) -> dict:
         if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in vals.values()):
             readings.append([k, local_ms(ts), vals, r])
     out["rf_readings"] = sorted(readings, key=lambda x: (x[0], x[1]))
-    out["mesh_messages"] = [[i, local_ms(ra), n, t, rp] for i, ra, n, t, rp in
-                            q("SELECT id, received_at, network, text, repeats FROM mesh_messages ORDER BY id")]
+    msgs = q("SELECT id, received_at, network, text, repeats FROM mesh_messages ORDER BY id")
+    out["mesh_messages"] = [[i, ms, n, t, rp] for (i, _, n, t, rp), ms in
+                            zip(msgs, in_order_ms(ra for _, ra, _, _, _ in msgs))]
     out["mesh_nodes"] = sorted([n, node, local_ms(f), local_ms(la), p, local_ms(ta)] for n, node, f, la, p, ta in
                                q("SELECT network, node, first_seen, last_seen, packets, telemetry_at FROM mesh_nodes"))
     out["mesh_hits"] = sorted([n, node, local_ms(ts)] for n, node, ts in q("SELECT network, node, ts FROM mesh_hits"))

@@ -108,6 +108,14 @@ impl Conv<'_> {
         self.clock.to_utc(&t).map(UtcMs::as_millis)
     }
 
+    /// A local wall-clock time, as UTC ms for its first and second pass (equal outside an
+    /// hour repeated when the clocks go back).
+    fn local_passes(&self, v: &Value) -> Option<(i64, i64)> {
+        let t = LocalTime::parse(&text(v)?)?;
+        let (first, second) = self.clock.passes(&t)?;
+        Some((first.as_millis(), second.as_millis()))
+    }
+
     /// A `CURRENT_TIMESTAMP` (UTC) time, as ms.
     fn utc(v: &Value) -> Option<i64> {
         LocalTime::parse(&text(v)?).map(|t| t.as_utc().as_millis())
@@ -349,13 +357,25 @@ fn device(c: &Conv<'_>, r: &[Value]) -> Converted {
 }
 
 fn sighting(c: &Conv<'_>, r: &[Value]) -> Converted {
-    let (Some(id), Some(mac), Some(at)) = (int(&r[0]), text(&r[1]), c.local(&r[2])) else {
+    let (Some(id), Some(mac), Some((first, second))) =
+        (int(&r[0]), text(&r[1]), c.local_passes(&r[2]))
+    else {
         return Converted::Skip(BAD_TIME);
     };
+    // 2.1 wrote sightings in time order, so a repeated-hour time is its second pass once
+    // the sighting imported before it is already past the first (D16).
     stmt(
         "INSERT INTO sightings (id, device_id, at_ms, rssi) \
-         SELECT ?1, id, ?3, ?4 FROM devices WHERE address = ?2",
-        vec![id.into(), mac.into(), at.into(), opt(int(&r[3]))],
+         SELECT ?1, id, CASE WHEN ?5 > ?3 AND \
+         (SELECT at_ms FROM sightings ORDER BY id DESC LIMIT 1) > ?3 THEN ?5 ELSE ?3 END, \
+         ?4 FROM devices WHERE address = ?2",
+        vec![
+            id.into(),
+            mac.into(),
+            first.into(),
+            opt(int(&r[3])),
+            second.into(),
+        ],
         Some(NO_DEVICE),
     )
 }
@@ -642,19 +662,23 @@ fn rf_reading(c: &Conv<'_>, r: &[Value]) -> Converted {
 }
 
 fn mesh_message(c: &Conv<'_>, r: &[Value]) -> Converted {
-    let (Some(id), Some(at)) = (int(&r[0]), c.local(&r[1])) else {
+    let (Some(id), Some((first, second))) = (int(&r[0]), c.local_passes(&r[1])) else {
         return Converted::Skip(BAD_TIME);
     };
     let (Some(net), Some(body)) = (network(&r[2]), text(&r[7])) else {
         return Converted::Skip(BAD_VALUE);
     };
+    // Received in time order: as for sightings, a repeated-hour time is its second pass
+    // once the message imported before it is already past the first (D16).
     stmt(
         "INSERT INTO mesh_messages (id, received_ms, network, channel, channel_idx, sender_id, \
          sender_name, text, rssi, snr, hops, repeats, path) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+         VALUES (?1, CASE WHEN ?14 > ?2 AND \
+         (SELECT received_ms FROM mesh_messages ORDER BY id DESC LIMIT 1) > ?2 \
+         THEN ?14 ELSE ?2 END, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         vec![
             id.into(),
-            at.into(),
+            first.into(),
             net.into(),
             opt(text(&r[3])),
             opt(int(&r[4])),
@@ -666,6 +690,7 @@ fn mesh_message(c: &Conv<'_>, r: &[Value]) -> Converted {
             opt(int(&r[10])),
             count(&r[11]).into(),
             opt(text(&r[12])),
+            second.into(),
         ],
         None,
     )
