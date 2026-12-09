@@ -4,6 +4,10 @@
     clippy::unwrap_used,
     reason = "test helpers outside #[test] fns; a failure is the test result"
 )]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the test harness reads fixture files; the I/O ban applies to bw-decode itself"
+)]
 
 use bw_decode as _;
 

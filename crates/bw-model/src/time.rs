@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 /// Always within [`UtcMs::MIN`] ..= [`UtcMs::MAX`] (ADR-028). Serializes as a bare integer of
 /// milliseconds; deserializing an integer outside that range fails. There is deliberately no
 /// `Default`: an instant must come from a clock or from input, never from a forgotten field.
+/// There is no `Display` either: logs record the integer (`as_millis()`) or the `Debug` form
+/// (`UtcMs(5)`), and a readable date is produced at the edges with jiff (ADR-007).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(try_from = "i64", into = "i64")]
 pub struct UtcMs(i64);
@@ -29,10 +31,9 @@ impl OutOfRange {
 
 /// A signed span of time in milliseconds.
 ///
-/// Serializes as a bare integer of milliseconds.
-#[derive(
-    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default, Serialize, Deserialize,
-)]
+/// Serializes as a bare integer of milliseconds. There is deliberately no `Default`: a
+/// forgotten timeout must not silently become zero; write [`DurationMs::ZERO`] when meant.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct DurationMs(i64);
 
@@ -141,14 +142,6 @@ impl From<UtcMs> for i64 {
     }
 }
 
-/// Human-readable form for debugging and logs, e.g. `5ms`. Not a wire format: the wire
-/// form is the serde integer.
-impl fmt::Display for UtcMs {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}ms", self.0)
-    }
-}
-
 /// Human-readable form for debugging and logs, e.g. `5ms`. Not a wire format.
 impl fmt::Display for DurationMs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -170,7 +163,7 @@ mod tests {
     #[test]
     fn min_is_the_epoch() {
         assert_eq!(UtcMs::MIN.as_millis(), 0);
-        assert_eq!(DurationMs::default(), DurationMs::ZERO);
+        assert_eq!(DurationMs::ZERO.as_millis(), 0);
     }
 
     #[test]
@@ -187,8 +180,8 @@ mod tests {
     }
 
     #[test]
-    fn displays_as_millis() {
-        assert_eq!(t(5).to_string(), "5ms");
+    fn instant_and_span_are_distinct_in_logs() {
+        assert_eq!(format!("{:?}", t(5)), "UtcMs(5)");
         assert_eq!(DurationMs::from_millis(-5).to_string(), "-5ms");
     }
 
