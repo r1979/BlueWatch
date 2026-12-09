@@ -42,10 +42,19 @@ wasm_crates := `python3 -c 'import tomllib; c = tomllib.load(open("tools/rust/cr
 
 # Every target in rust-toolchain.toml is built (AGENTS.md B§4.2): the wasm crates for
 # wasm32, the whole workspace for each Linux target. `check` only, so no cross linker.
+# Linux targets build bundled C (SQLCipher, OpenSSL) with the pinned Zig as cross compiler
+# (`tools/cross/install-zig.sh`; `zig` must be on PATH).
 targets:
     cargo check --locked --all-features --target wasm32-unknown-unknown {{wasm_crates}}
     for t in $(grep -o "\"[a-z0-9_-]*-linux-[a-z0-9_-]*\"" rust-toolchain.toml | tr -d "\""); do \
-        cargo check --workspace --all-targets --all-features --locked --target $t; \
+        case $t in \
+            armv7-unknown-linux-gnueabihf) z=arm-linux-gnueabihf ;; \
+            *) z=$(echo $t | sed 's/-unknown//') ;; \
+        esac; \
+        u=$(echo $t | tr - _); \
+        env BW_ZIG_TARGET=$z "CC_$u={{justfile_directory()}}/tools/cross/zig-cc" \
+            "AR_$u={{justfile_directory()}}/tools/cross/zig-ar" \
+            cargo check --workspace --all-targets --all-features --locked --target $t || exit 1; \
     done
 
 # Rewrite crates/<pure crate>/clippy.toml from clippy.toml + tools/rust/pure_clippy.toml.

@@ -8,7 +8,8 @@
 #   - paths: checkout, CARGO_HOME and rustup paths remapped to fixed prefixes
 #   - time: SOURCE_DATE_EPOCH = commit time
 #   - linker: rust-lld (static musl, no host C toolchain), one codegen unit, stripped
-# C dependencies (bundled SQLCipher, from P2) will also need a pinned C cross compiler.
+# C dependencies (bundled SQLCipher/OpenSSL in bw-store) build with the pinned Zig as C
+# cross compiler (tools/cross/); `just targets` shows the wiring.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 pkg="${1:-bluewatch}"
