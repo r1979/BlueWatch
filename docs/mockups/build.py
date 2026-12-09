@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate static HTML mockups of the planned Leptos UI and render 1920x1080 PNGs.
+"""Generate static HTML mockups of the planned Leptos UI and render 1920x1080 PNG images.
 
 Run: python3 docs/mockups/build.py
 Needs Google Chrome (headless) for the PNG step.
