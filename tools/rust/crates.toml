@@ -8,7 +8,8 @@
 #   adapter        platform and I/O code lives here
 #   binary         a bins/ crate
 # wasm:  also checked for wasm32-unknown-unknown (B§3.9, B§4.2)
-# deps:  allowed non-dev internal dependencies (plan §2.3); any other edge fails
+# deps:  allowed non-dev internal dependencies (plan §2.3); any other edge fails.
+#        Only bluewatch-hci may depend on bw-hci (ADR-026).
 
 [crates.bw-model]
 role = "pure"
@@ -61,7 +62,7 @@ deps = ["bw-model", "bw-store"]
 
 [crates.bw-evidence]
 role = "platform-free"
-deps = ["bw-model", "bw-decode", "bw-store", "bw-hci", "bw-card", "bw-anchor"]
+deps = ["bw-model", "bw-decode", "bw-store", "bw-card", "bw-anchor"]
 
 [crates.bw-core]
 role = "platform-free"
@@ -69,7 +70,6 @@ deps = [
   "bw-model",
   "bw-decode",
   "bw-store",
-  "bw-hci",
   "bw-radio-ble",
   "bw-radio-wifi",
   "bw-radio-sdr",
@@ -107,7 +107,7 @@ deps = ["bw-model", "bw-core", "bw-server", "bw-store", "bw-evidence"]
 
 [crates.bluewatch-ear]
 role = "binary"
-deps = ["bw-model", "bw-decode", "bw-hci", "bw-net", "bw-radio-ble"]
+deps = ["bw-model", "bw-decode", "bw-net", "bw-radio-ble"]
 
 [crates.bluewatch-hci]
 role = "binary"

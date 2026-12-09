@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Enforce the crate dependency direction from RUST_PORT_PLAN.md §2.3.
 
-model <- decode <- {store, radio-*, hci} <- core <- server; the UI depends only on
+model <- decode <- {store, radio-*} <- core <- server; only bluewatch-hci links
+bw-hci (ADR-026); the UI depends only on
 model, client and ui-core. Allowed edges and crate roles live in tools/rust/crates.toml; any internal edge not listed
 there fails the check. Run from the repository root.
 """

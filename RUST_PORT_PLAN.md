@@ -70,7 +70,7 @@ Sizes are approximate (`wc -l`, `grep`).
 
 1. **One way to do each thing.** No compat aliases, no legacy UI, no polling next to SSE, no "X or Y" in code.
 2. **Every architectural choice is an ADR** in `docs/adr/`. Changing a choice means writing a new ADR.
-3. **Dependency direction is enforced in CI:** `model ← decode ← {store, radio-*, hci} ← core ← server`. The UI depends only on `model`, `client` and `ui-core`.
+3. **Dependency direction is enforced in CI:** `model ← decode ← {store, radio-*} ← core ← server`. The UI depends only on `model`, `client` and `ui-core`. Only `bluewatch-hci` links `bw-hci`; the daemon and the ear reach it through IPC types in `bw-model` (ADR-026).
 4. **Errors:** `thiserror` per library crate, `anyhow` only in binaries. No `unwrap`/`expect`/`panic` outside tests. Nothing is swallowed silently.
 5. **Time:** newtype `UtcMs` everywhere. Local time exists only in the UI.
 6. **Schema:** clean v1 + forward-only numbered migrations, each tested from empty and from the previous release.
