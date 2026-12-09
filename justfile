@@ -7,7 +7,7 @@ default:
 # --- PR gate (blocking, plan §12.1) ---------------------------------------------------------
 
 # Full PR gate, in the order CI runs it.
-pr: fmt-check toml-check typos lint deny structure test coverage
+pr: fmt-check toml-check typos lint deny structure test coverage fuzz-smoke
 
 fmt-check:
     cargo fmt --all --check
@@ -40,6 +40,19 @@ test:
 coverage:
     cargo llvm-cov nextest --workspace --all-features --locked --ignore-filename-regex '^.*/bins/' --fail-under-lines 80
 
+# Nightly compiler for cargo-fuzz only (ADR-025); the product builds on rust-toolchain.toml.
+fuzz_toolchain := "nightly-2026-12-01"
+
+# Fuzz smoke (plan §12.1): every target for `secs` seconds from its committed seeds.
+# Runs all targets until per-touched-target selection is needed. A crash fails the gate
+# and its reproducer is left in fuzz/artifacts/.
+fuzz-smoke secs="30":
+    cd fuzz && cargo +{{fuzz_toolchain}} fetch --locked
+    cd fuzz && for t in $(cargo +{{fuzz_toolchain}} fuzz list); do \
+        mkdir -p corpus/$t && \
+        cargo +{{fuzz_toolchain}} fuzz run $t corpus/$t seeds/$t -- -max_total_time={{secs}}; \
+    done
+
 # Regenerate golden fixtures from Python 2.1 without network (spike S13).
 golden:
     tools/golden/run_sandboxed.sh
@@ -57,4 +70,5 @@ fmt:
 
 # Tools the gate needs, at the versions CI uses.
 tools:
-    cargo binstall --no-confirm --locked cargo-nextest@0.9 cargo-deny@0.18 cargo-llvm-cov@0.6 taplo-cli@0.10 typos-cli@1
+    cargo binstall --no-confirm --locked cargo-nextest@0.9 cargo-deny@0.18 cargo-llvm-cov@0.6 taplo-cli@0.10 typos-cli@1 cargo-fuzz@0.13
+    rustup toolchain install {{fuzz_toolchain}} --profile minimal

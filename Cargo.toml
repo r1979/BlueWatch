@@ -2,10 +2,10 @@
 resolver = "3"
 members = ["crates/*", "bins/*"]
 # Throwaway P0 spike prototypes; not part of the product or the PR gate.
-exclude = ["spikes/*"]
+exclude = ["spikes/*", "fuzz"]
 
 [workspace.package]
-version = "3.4.0-alpha.0"
+version = "3.5.0-alpha.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"

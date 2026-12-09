@@ -28,5 +28,6 @@ Every architectural choice is recorded here (plan §2.2). Changing a choice mean
 | [022](022.md) | D9: only attestable cards | accepted |
 | [023](023.md) | D10: wired or cellular uplink for evidence hosts | accepted |
 | [024](024.md) | At-rest key provider | accepted |
+| [025](025.md) | Fuzzing: cargo-fuzz on a pinned nightly, outside the workspace | accepted |
 
 D4 (nightly tooling depth: loom, mutation testing, iai, ZAP) is still open and has no ADR yet.

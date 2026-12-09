@@ -73,3 +73,19 @@ jobs:
           tool: just,cargo-nextest@0.9,cargo-llvm-cov@0.6
       - run: just test
       - run: just coverage
+
+  fuzz:
+    name: fuzz smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: dtolnay/rust-toolchain@1961bfc0c4a8bf07e0a0c98e1e2459c642ea70a0 # 1.95.0
+      - run: rustup toolchain install nightly-2026-12-01 --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: fuzz
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        with:
+          tool: just,cargo-fuzz@0.13
+      - run: just fuzz-smoke
