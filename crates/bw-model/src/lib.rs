@@ -11,7 +11,9 @@ pub mod mesh;
 mod time;
 
 pub use adv::AdvBlock;
-pub use device::{Device, LinkMethod, LiveKind, LiveState, NotifyMode, Radio};
+pub use device::{
+    Device, LinkMethod, LiveKind, LiveState, NotifyMode, Radio, Sighting, SightingBucket,
+};
 pub use device_type::{Confidence, DeviceType};
 pub use live::{AppleActivity, DroneRemoteId, DultState, SamsungStatus};
 pub use mesh::{MeshMessage, MeshNetwork, MeshNode, MeshPacketKey};

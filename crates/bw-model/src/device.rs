@@ -285,6 +285,24 @@ pub struct Device {
     pub identity_first_seen: Option<UtcMs>,
 }
 
+/// One time an address was heard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sighting {
+    /// When.
+    pub at: UtcMs,
+    /// Signal strength, if known.
+    pub rssi: Option<i64>,
+}
+
+/// Sightings that fell in one time bucket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SightingBucket {
+    /// How many.
+    pub count: u64,
+    /// Mean RSSI of those with one, rounded half to even.
+    pub avg_rssi: Option<i64>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

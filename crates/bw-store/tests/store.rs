@@ -228,3 +228,45 @@ fn edits_refuse_bad_input_and_forget_keeps_history() -> Result<()> {
     assert_eq!(hours, 1, "presence history outlives the device");
     Ok(())
 }
+
+#[test]
+fn sighting_buckets_check_bounds() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("b.db"), &key(7), Options::default())?;
+    let a = "00:11:22:33:44:77";
+    for (t, rssi) in [(10, Some(-41)), (20, Some(-42)), (30, None)] {
+        let obs = Observation {
+            address: a.into(),
+            rssi,
+            ..Observation::default()
+        };
+        s.upsert_device(obs, UtcMs::from_millis(t))?;
+    }
+    let b = |v: &[i64]| {
+        v.iter()
+            .copied()
+            .map(UtcMs::from_millis)
+            .collect::<Vec<_>>()
+    };
+    assert!(matches!(
+        s.sighting_buckets(a, &b(&[5, 5])),
+        Err(Error::Invalid(_))
+    ));
+    assert!(s.sighting_buckets(a, &[])?.is_empty());
+    assert!(
+        s.sighting_buckets("nobody", &b(&[0, 1]))?
+            .iter()
+            .all(|x| x.count == 0)
+    );
+    let got = s.sighting_buckets(a, &b(&[0, 25, 40]))?;
+    assert_eq!(
+        got.iter()
+            .map(|x| (x.count, x.avg_rssi))
+            .collect::<Vec<_>>(),
+        [(2, Some(-42)), (1, None)]
+    );
+    assert_eq!(s.last_rssi(a)?, None);
+    assert_eq!(s.last_rssi("nobody")?, None);
+    assert!(s.sightings("nobody", UtcMs::EPOCH)?.is_empty());
+    Ok(())
+}

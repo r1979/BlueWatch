@@ -381,6 +381,69 @@ async def run_edit_scenario(db, n: int, pool: dict, rng: random.Random) -> dict:
     return {"scenario": n, "steps": steps}
 
 
+SIGHTING_SCENARIOS = 60
+
+
+def iso_ms(s: str) -> int:
+    return to_ms(datetime.fromisoformat(s))
+
+
+async def run_sighting_scenario(db, n: int, rng: random.Random) -> dict:
+    """Sightings over days, with every per-device query and both prunes checked in turn.
+
+    Queries run half a second after a whole second, so no stored sighting (all on whole
+    seconds) sits exactly on a cutoff: 2.1 compares cutoffs strictly, the bucket API
+    takes inclusive starts.
+    """
+    macs = [random_mac(rng, rng.random() < 0.5) for _ in range(rng.randrange(2, 6))]
+    steps = []
+    t = START_MS + n * 86_400_000
+    for _ in range(rng.randrange(20, 60)):
+        t += rng.choice([1_000, 30_000, 600_000, 3_600_000, 5 * 3_600_000, 86_400_000, 9 * 86_400_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        mac = rng.choice(macs)
+        op = rng.choice(["upsert"] * 8 + ["query", "query", "cleanup", "prune"])
+        step = {"t": t, "op": op, "address": mac}
+        if op == "upsert":
+            step["rssi"] = rng.randrange(-100, -20) if rng.random() < 0.85 else None
+            await db.upsert_device(mac, rssi=step["rssi"])
+        elif op == "cleanup":
+            step["days"] = rng.choice([1, 3, 30])
+            step["result"] = await db.cleanup_old_sightings(step["days"])
+        elif op == "prune":
+            step["days"] = rng.choice([0, 1, 7])
+            step["min_sightings"] = rng.choice([0, 2, 5])
+            if rng.random() < 0.3:
+                await db.set_watched(mac, True)
+                step["watched"] = True
+            step["result"] = await db.prune_stale_devices(step["days"], step["min_sightings"])
+        else:
+            q = t + 500
+            Clock.now = datetime.fromtimestamp(q / 1000)
+            step["t"] = q
+            step["days"] = rng.choice([1, 7, 30])
+            step["minutes"] = rng.choice([1, 15, 120])
+            sightings = await db.get_sightings(mac, step["days"])
+            step["sightings"] = [[to_ms(x.timestamp), x.rssi] for x in sightings]
+            step["rssi_history"] = [[iso_ms(x["timestamp"]), x["rssi"]]
+                                    for x in await db.get_rssi_history(mac, step["days"])]
+            step["recent"] = [[iso_ms(x["timestamp"]), x["rssi"]]
+                              for x in await db.get_recent_sightings(mac, step["minutes"])]
+            step["hourly"] = sorted([h, c] for h, c in (await db.get_hourly_distribution(mac, step["days"])).items())
+            step["weekday"] = sorted([d, c] for d, c in (await db.get_daily_distribution(mac, step["days"])).items())
+            step["daily"] = [[x["date"], x["count"], x["avg_rssi"]]
+                             for x in await db.get_daily_sightings(mac, step["days"])]
+            step["last_rssi"] = await db.get_last_rssi(mac)
+            step["export_days"] = step["days"] if rng.random() < 0.5 else None
+            export = await db.get_sightings_for_export(sorted(set(macs)), step["export_days"])
+            step["export"] = [[x["mac"], iso_ms(x["timestamp"]), x["rssi"]] for x in export]
+            oldest = await db.get_oldest_sighting_time()
+            step["oldest"] = to_ms(oldest)
+            step["last_seen"] = sorted([m, to_ms(v)] for m, v in (await db.get_last_seen_map()).items())
+        steps.append(step)
+    return {"scenario": n, "addresses": sorted(set(macs)), "steps": steps}
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -404,6 +467,15 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_edit_scenario(db, n, pool, rng), sort_keys=True))
     (OUT / "store_edits.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 2)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in range(SIGHTING_SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"g{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_sighting_scenario(db, n, rng), sort_keys=True))
+    (OUT / "store_sightings.jsonl").write_text("\n".join(lines) + "\n")
 
 
 asyncio.run(main())

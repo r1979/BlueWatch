@@ -11,6 +11,7 @@ mod devices;
 mod irk;
 mod key;
 mod secret;
+mod sightings;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
