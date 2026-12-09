@@ -15,6 +15,7 @@ publish = false
 unsafe_code = "allow"
 unused_crate_dependencies = "warn"
 unreachable_pub = "warn"
+missing_docs = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 
 [lints.clippy]

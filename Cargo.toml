@@ -5,7 +5,7 @@ members = ["crates/*", "bins/*"]
 exclude = ["spikes/*"]
 
 [workspace.package]
-version = "3.3.0-alpha.0"
+version = "3.4.0-alpha.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -35,6 +35,7 @@ bw-app = { path = "crates/bw-app" }
 
 # External crates: versions are pinned here only; crates opt in with `workspace = true`.
 proptest = "1"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Workspace lints (plan §12.1). bw-hci repeats this table with `unsafe_code = "allow"`;
@@ -43,6 +44,7 @@ serde_json = "1"
 unsafe_code = "forbid"
 unused_crate_dependencies = "warn"
 unreachable_pub = "warn"
+missing_docs = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 
 [workspace.lints.clippy]
