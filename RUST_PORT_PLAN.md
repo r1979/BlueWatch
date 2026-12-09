@@ -636,6 +636,10 @@ Python is not patched. Parity tests exclude these explicitly.
 | C6 | connection per call | `db.py` | single writer |
 | C7 | active scanning only; GATT to strangers; ears active | `scanner.py`, `active_scan.py`, `ear_agent.py` | §4, §8.2 |
 | M1 | watchlists with no audit, expiry or limit | watch features | §10.1 |
+| D1 | mDNS `hap-category:` scan iterates a `set`: with two conflicting categories the type depends on `PYTHONHASHSEED` | `classifier.py:classify_mdns` | first category in input order wins; no golden case has two |
+| D2 | `int(s, 16)` accepts non-ASCII decimal digits (`"٣٠٨٠"` → 0x3080) in UUID and MAC fields | `classifier.py:_short_uuid`, `is_randomized_mac` | ASCII hex only |
+| D3 | `OperatorWatch.feed` raises on a NaN or infinite RSSI (`int(round(x))`) | `lorawan.py` | hit reported without RSSI |
+| D4 | a protobuf length-delimited field read as a varint (`bytes(n)` on an int) makes a name of `n` NUL bytes, and raises `MemoryError`/`OverflowError` out of the decoder for a large `n` | `lorasniff.py:MeshtasticDecoder` | the field counts as empty |
 
 ---
 

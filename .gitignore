@@ -43,3 +43,7 @@ DEVELOPER.md
 lcov.info
 spikes/*/target/
 spikes/*/dist/
+fuzz/target/
+fuzz/corpus/
+fuzz/artifacts/
+fuzz/coverage/

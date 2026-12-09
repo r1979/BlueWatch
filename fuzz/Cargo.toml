@@ -15,6 +15,7 @@ cargo-fuzz = true
 [workspace]
 
 [dependencies]
+arbitrary = { version = "1", features = ["derive"] }
 bw-decode = { path = "../crates/bw-decode" }
 bw-model = { path = "../crates/bw-model" }
 libfuzzer-sys = "0.4.13"
@@ -38,6 +39,34 @@ bench = false
 [[bin]]
 name = "adv_state"
 path = "fuzz_targets/adv_state.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "classify"
+path = "fuzz_targets/classify.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fastpair"
+path = "fuzz_targets/fastpair.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lorawan"
+path = "fuzz_targets/lorawan.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh"
+path = "fuzz_targets/mesh.rs"
 test = false
 doc = false
 bench = false

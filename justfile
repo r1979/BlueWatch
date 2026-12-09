@@ -84,7 +84,7 @@ fuzz-smoke secs="30":
 # Regenerate golden fixtures from Python 2.1 without network (spike S13).
 golden:
     tools/golden/run_sandboxed.sh
-    git diff --exit-code --stat tests/golden
+    git diff --exit-code --stat tests/golden crates/bw-decode/src/classify/tables.rs crates/bw-decode/src/fastpair/models.rs crates/bw-decode/src/lorawan/operators.rs crates/bw-decode/src/printable.rs
 
 # Reproducible release build (spike S08); prints the sha256.
 repro pkg="bluewatch" target="aarch64-unknown-linux-musl":

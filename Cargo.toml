@@ -46,6 +46,11 @@ subtle = "2"
 zeroize = { version = "1", features = ["derive"] }
 # Reads tests/golden/exclusions.toml in parity tests.
 toml = "1"
+ctr = "0.10"
+ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
+hmac = "0.13"
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+sha2 = { version = "0.11", default-features = false }
 
 # Workspace lints (plan §12.1). bw-hci repeats this table with `unsafe_code = "allow"`;
 # tools/rust/check_lints.py keeps both in sync.

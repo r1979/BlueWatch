@@ -7,6 +7,8 @@ extend-exclude = [
   "grafana/",
   "screenshots/",
   "*.lock",
+  "crates/bw-decode/src/fastpair/models.rs",   # generated: product names from the registry
+  "crates/bw-decode/src/lorawan/operators.rs", # generated: operator names as registered
   "README.md",
   "CREDITS.md",
   "SPEC.md",
@@ -20,3 +22,5 @@ hci = "hci"
 Nd = "Nd"
 # Part of a non-ASCII test name ("Caf\xe9") in the golden-fixture corpus
 Caf = "Caf"
+flor = "flor" # rtl_433 "Nice-Flor-s" remote
+TAK = "TAK"   # Team Awareness Kit, a Meshtastic device role
