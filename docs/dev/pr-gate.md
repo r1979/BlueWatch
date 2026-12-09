@@ -9,6 +9,7 @@ Run it locally with `just pr` (install tools with `just tools`).
 | clippy `-D warnings` with deny list, rustdoc `-D warnings` | `lint` | P0 (now) |
 | cargo-deny | `deny` | P0 (now) |
 | dependency direction, bw-hci lint sync, TODO issue numbers | `structure` | P0 (now) |
+| `cargo check` wasm32 (bw-model, bw-client, bw-ui-core, bw-ui) and every Linux target in `rust-toolchain.toml` | `targets` | P0 (now) |
 | nextest + doctests | `test` | P0 (now) |
 | line coverage ≥ 80 % (binaries excluded) | `coverage` | P0 (now); per-crate floors as crates gain code |
 | fuzz smoke 30 s per target (all targets until per-touched selection is needed) | `fuzz-smoke` | P1 (now); first target `model_json`, decoders add theirs |

@@ -47,6 +47,21 @@ jobs:
           tool: just
       - run: just lint
 
+  targets:
+    name: wasm and cross-target check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: dtolnay/rust-toolchain@1961bfc0c4a8bf07e0a0c98e1e2459c642ea70a0 # 1.95.0
+        with:
+          targets: wasm32-unknown-unknown,aarch64-unknown-linux-musl,aarch64-unknown-linux-gnu,armv7-unknown-linux-gnueabihf,x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        with:
+          tool: just
+      - run: just targets
+
   deny:
     name: cargo-deny
     runs-on: ubuntu-24.04

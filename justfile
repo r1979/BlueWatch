@@ -7,7 +7,7 @@ default:
 # --- PR gate (blocking, plan §12.1) ---------------------------------------------------------
 
 # Full PR gate, in the order CI runs it.
-pr: fmt-check toml-check typos lint deny structure test coverage fuzz-smoke
+pr: fmt-check toml-check typos lint deny structure targets test coverage fuzz-smoke
 
 fmt-check:
     cargo fmt --all --check
@@ -30,6 +30,18 @@ structure:
     python3 tools/rust/check_deps.py
     python3 tools/rust/check_lints.py
     tools/rust/check_todos.sh
+
+# Crates compiled for the browser; they may not use a runtime, threads, the filesystem or the
+# OS clock (AGENTS.md B§3.9).
+wasm_crates := "-p bw-model -p bw-client -p bw-ui-core -p bw-ui"
+
+# Every target in rust-toolchain.toml is built (AGENTS.md B§4.2): the wasm crates for
+# wasm32, the whole workspace for each Linux target. `check` only, so no cross linker.
+targets:
+    cargo check --locked --all-features --target wasm32-unknown-unknown {{wasm_crates}}
+    for t in $(grep -o "\"[a-z0-9_-]*-linux-[a-z0-9_-]*\"" rust-toolchain.toml | tr -d "\""); do \
+        cargo check --workspace --all-targets --all-features --locked --target $t; \
+    done
 
 test:
     cargo nextest run --workspace --all-features --locked
