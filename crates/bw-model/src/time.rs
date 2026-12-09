@@ -31,7 +31,8 @@ impl OutOfRange {
 
 /// A signed span of time in milliseconds.
 ///
-/// Serializes as a bare integer of milliseconds. There is deliberately no `Default`: a
+/// Any `i64` is valid, unlike [`UtcMs`] (ADR-028 limits instants, not spans); the checked
+/// operations report overflow, including negating `i64::MIN`. Serializes as a bare integer of milliseconds. There is deliberately no `Default`: a
 /// forgotten timeout must not silently become zero; write [`DurationMs::ZERO`] when meant.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -124,6 +125,9 @@ impl UtcMs {
         reason = "both operands are in 0..=MAX (ADR-028), so the difference cannot overflow"
     )]
     pub const fn duration_since(self, earlier: Self) -> DurationMs {
+        // The invariant, checked here so the safety argument does not rest on code elsewhere.
+        debug_assert!(self.0 >= Self::MIN.0 && self.0 <= Self::MAX.0);
+        debug_assert!(earlier.0 >= Self::MIN.0 && earlier.0 <= Self::MAX.0);
         DurationMs(self.0 - earlier.0)
     }
 }
