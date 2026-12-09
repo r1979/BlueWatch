@@ -34,3 +34,10 @@ path = "fuzz_targets/rpa_parse.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "adv_state"
+path = "fuzz_targets/adv_state.rs"
+test = false
+doc = false
+bench = false
