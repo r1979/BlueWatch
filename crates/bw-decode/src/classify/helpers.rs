@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use bw_model::{AppleActivity, DroneRemoteId, SamsungStatus};
+use bw_model::{AdvBlock, AppleActivity, DeviceType, DroneRemoteId, DultState, SamsungStatus};
 
 use super::{COMPANY_ID_APPLE, COMPANY_ID_SAMSUNG, Mfg, REMOTE_ID_APP_CODE, REMOTE_ID_UUID};
 use super::{norm_uuid, py_strip, sig_short, tables as t, walk_apple_tlvs};
@@ -392,9 +392,119 @@ pub fn pick_rotation_match(
     }
 }
 
+// --- Names and live state used by the device store ------------------------------------------
+
+fn apple_payload(manufacturer_data: &[(u16, Vec<u8>)]) -> Option<&[u8]> {
+    Mfg(manufacturer_data)
+        .get(COMPANY_ID_APPLE)
+        .filter(|p| !p.is_empty())
+}
+
+/// AirPods/Beats model from an Apple Proximity Pairing message anywhere in the TLV chain.
+#[must_use]
+pub fn identify_apple_model(
+    manufacturer_data: &[(u16, Vec<u8>)],
+) -> Option<(&'static str, DeviceType)> {
+    let payload = apple_payload(manufacturer_data)?;
+    walk_apple_tlvs(payload)
+        .into_iter()
+        .find_map(|(ty, body)| match (ty, body) {
+            (super::APPLE_PROXIMITY_PAIRING, [0x01, hi, lo, ..]) => {
+                let code = u16::from_be_bytes([*hi, *lo]);
+                t::APPLE_AIRPODS_MODELS
+                    .iter()
+                    .find(|(c, _, _)| *c == code)
+                    .map(|&(_, name, ty)| (name, ty))
+            }
+            _ => None,
+        })
+}
+
+/// `"Apple device"` for an Apple advert where no message in the chain is one decoded
+/// elsewhere; `None` otherwise.
+#[must_use]
+pub fn identify_apple_unknown_label(manufacturer_data: &[(u16, Vec<u8>)]) -> Option<&'static str> {
+    let messages = walk_apple_tlvs(apple_payload(manufacturer_data)?);
+    if messages.is_empty()
+        || messages
+            .iter()
+            .any(|(ty, _)| t::APPLE_KNOWN_MESSAGE_TYPES.contains(ty))
+    {
+        return None;
+    }
+    Some("Apple device")
+}
+
+/// Name for an iBeacon whose proximity UUID belongs to a known product.
+#[must_use]
+pub fn identify_ibeacon_label(manufacturer_data: &[(u16, Vec<u8>)]) -> Option<&'static str> {
+    walk_apple_tlvs(apple_payload(manufacturer_data)?)
+        .into_iter()
+        .any(|(ty, body)| {
+            ty == super::APPLE_IBEACON && body.get(..16) == Some(&t::ATRIUS_IBEACON_UUID[..])
+        })
+        .then_some("Atrius cart tag")
+}
+
+/// Live DULT state from the first `0000fcb2…` service data.
+#[must_use]
+pub fn decode_dult_state(service_data: &[(String, Vec<u8>)]) -> Option<DultState> {
+    let (_, payload) = service_data
+        .iter()
+        .find(|(k, _)| norm_uuid(k).starts_with("0000fcb2"))?;
+    match payload.as_slice() {
+        [network_id, flags, ..] => Some(DultState {
+            network_id: *network_id,
+            near_owner: flags & 0x01 != 0,
+        }),
+        _ => None,
+    }
+}
+
+/// The first company in `manufacturer_data` the Bluetooth SIG registry names.
+#[must_use]
+pub fn vendor_from_manufacturer_data(manufacturer_data: &[(u16, Vec<u8>)]) -> Option<&'static str> {
+    manufacturer_data
+        .iter()
+        .find_map(|(id, _)| crate::companies::company_name(*id))
+}
+
+/// The first non-empty name a decoded advertisement block offers.
+#[must_use]
+pub fn name_hint(blocks: &[AdvBlock]) -> Option<&str> {
+    blocks
+        .iter()
+        .find_map(|b| b.name.as_deref().filter(|n| !n.is_empty()))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{RotationCandidate, pick_rotation_match, py_round, utc_string};
+    use super::{
+        AdvBlock, RotationCandidate, name_hint, pick_rotation_match, py_round, utc_string,
+    };
+
+    #[test]
+    fn name_hint_takes_the_first_non_empty_name() {
+        let block = |name: Option<&str>| AdvBlock {
+            kind: "x",
+            title: String::new(),
+            rows: Vec::new(),
+            chip: None,
+            separated: None,
+            tag_id: None,
+            name: name.map(str::to_owned),
+            model: None,
+            near_owner_hint: false,
+        };
+        assert_eq!(name_hint(&[]), None);
+        let blocks = [
+            block(None),
+            block(Some("")),
+            block(Some("PC")),
+            block(Some("B")),
+        ];
+        assert_eq!(name_hint(&blocks), Some("PC"));
+    }
 
     #[test]
     fn utc_string_known_instants() {

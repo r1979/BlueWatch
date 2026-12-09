@@ -6,6 +6,8 @@
 //! transaction; reads use a pool of read-only connections (WAL).
 #![warn(missing_docs)]
 
+mod devices;
+mod irk;
 mod key;
 mod secret;
 
@@ -18,6 +20,8 @@ use std::time::Duration;
 use r2d2_sqlite::SqliteConnectionManager;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
+pub use devices::Observation;
+pub use irk::IrkEntry;
 pub use key::{DbKey, KEY_LEN, KeyProvider, KeyfileProvider};
 pub use secret::SecretBox;
 
@@ -67,6 +71,12 @@ pub enum Error {
     /// The operating system's random source failed.
     #[error("random source: {0}")]
     Random(getrandom::Error),
+    /// That Identity Resolving Key is already stored.
+    #[error("identity resolving key already stored")]
+    DuplicateIrk,
+    /// A stored value does not have the shape the schema promises.
+    #[error("corrupt stored value: {0}")]
+    Corrupt(String),
     /// A sealed secret was altered, or belongs to another key or row.
     #[error("a sealed secret could not be opened")]
     Seal,

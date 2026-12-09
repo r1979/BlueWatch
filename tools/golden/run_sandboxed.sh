@@ -16,4 +16,5 @@ sandboxed() {
   esac
 }
 sandboxed "$py" -I -B "$root/tools/golden/export_fixtures.py" "$root" "$out"
+sandboxed "$py" -I -B "$root/tools/golden/export_store.py" "$root" "$out"
 sandboxed "$py" -I -B "$root/tools/golden/gen_tables.py" "$root" "$tables"

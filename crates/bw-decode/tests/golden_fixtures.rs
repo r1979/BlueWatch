@@ -253,9 +253,11 @@ mod classifier_helpers_parity {
     use super::load;
     use bw_decode::classify::{
         RotationCandidate, behavioral_fingerprint, decode_apple_activity, decode_drone_remote_id,
-        decode_samsung_status, get_uuid_names, pick_rotation_match,
+        decode_dult_state, decode_samsung_status, get_uuid_names, identify_apple_model,
+        identify_apple_unknown_label, identify_ibeacon_label, pick_rotation_match,
+        vendor_from_manufacturer_data,
     };
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len())
@@ -359,12 +361,30 @@ mod classifier_helpers_parity {
                     serde_json::to_value(pick_rotation_match(&cands, input["new_rssi"].as_i64()))
                         .unwrap()
                 }
+                "identify_apple_model" => json!(
+                    identify_apple_model(&mfg(&input["manufacturer_data"]))
+                        .map(|(name, ty)| json!([name, ty]))
+                ),
+                "identify_apple_unknown_label" => {
+                    json!(identify_apple_unknown_label(&mfg(
+                        &input["manufacturer_data"]
+                    )))
+                }
+                "identify_ibeacon_label" => {
+                    json!(identify_ibeacon_label(&mfg(&input["manufacturer_data"])))
+                }
+                "vendor_from_manufacturer_data" => {
+                    json!(vendor_from_manufacturer_data(&mfg(
+                        &input["manufacturer_data"]
+                    )))
+                }
+                "decode_dult_state" => json!(decode_dult_state(&svc(&input["service_data"]))),
                 other => panic!("unknown classifier fixture fn {other}"),
             };
             assert_eq!(got, unfloat(&row["output"]), "{fname} input: {input}");
             *checked.entry(fname.to_owned()).or_default() += 1;
         }
-        assert_eq!(checked.len(), 6, "{checked:?}");
+        assert_eq!(checked.len(), 11, "{checked:?}");
         assert!(checked.values().all(|&n| n >= 100), "{checked:?}");
     }
 }

@@ -109,3 +109,12 @@ pub struct SamsungStatus {
     /// `on`, `standby` or `off`.
     pub power: String,
 }
+
+/// DULT (Detecting Unwanted Location Trackers) live state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DultState {
+    /// Registered finding-network ID (the draft publishes no ID -> name table).
+    pub network_id: u8,
+    /// The accessory says it is near its owner.
+    pub near_owner: bool,
+}

@@ -39,13 +39,13 @@ CREATE TABLE devices (
     first_seen_ms        INTEGER,
     last_seen_ms         INTEGER,
     total_sightings      INTEGER NOT NULL DEFAULT 0,
-    -- JSON list of service UUIDs.
+    -- JSON list of service UUIDs, first heard first.
     service_uuids_json   TEXT    NOT NULL DEFAULT '[]',
     device_class         INTEGER,
-    -- JSON object: company ID (decimal string) -> payload hex.
-    manufacturer_json    TEXT    NOT NULL DEFAULT '{}',
-    -- JSON object: service UUID -> payload hex.
-    service_data_json    TEXT    NOT NULL DEFAULT '{}',
+    -- JSON list of [company ID, payload hex], first heard first (order decides classification).
+    manufacturer_json    TEXT    NOT NULL DEFAULT '[]',
+    -- JSON list of [service UUID, payload hex], first heard first.
+    service_data_json    TEXT    NOT NULL DEFAULT '[]',
     appearance           INTEGER,
     name_conflict_ms     INTEGER,
     name_conflict_name   TEXT,

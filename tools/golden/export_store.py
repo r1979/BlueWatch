@@ -1,0 +1,291 @@
+"""Export device-store scenarios from Python 2.1 (`db.upsert_device`) as golden fixtures.
+
+Usage: export_store.py ROOT OUT_DIR
+
+Each scenario runs a seeded sequence of observations against a fresh 2.1 database with
+the clock frozen (TZ=UTC, so 2.1's naive local times are UTC). After every step the
+device is read back with `db.get_device` and the fields the port keeps are recorded.
+Payloads are drawn from the decoder corpora already exported (classifier, advdecode),
+so the scenarios exercise names, vendors, live states and identity linking.
+
+Run through run_sandboxed.sh: no network, `python -I`.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import random
+import sys
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+
+os.environ["TZ"] = "UTC"
+time.tzset()
+
+ROOT = Path(sys.argv[1]).resolve()
+OUT = Path(sys.argv[2]).resolve()
+sys.path.insert(0, str(ROOT))
+
+SEED = 0xB1E5_70E
+SCENARIOS = 120
+START_MS = 1_780_000_000_000  # 2026-05-28, a fixed instant
+
+
+def load_pool() -> dict[str, list]:
+    """Advertisement fragments harvested from the decoder corpora."""
+    pool: dict[str, list] = {"mfg": [], "svc": [], "uuids": [], "names": [], "vendors": []}
+
+    def mfg(d):
+        return [[int(k, 16), v] for k, v in (d or {}).items()]
+
+    def svc(d):
+        return [[k, v] for k, v in (d or {}).items()]
+
+    for line in (ROOT / "tests/golden/classifier.jsonl").read_text().splitlines():
+        case = json.loads(line)
+        inp = case["input"]
+        if inp.get("manufacturer_data"):
+            pool["mfg"].append(mfg(inp["manufacturer_data"]))
+        if inp.get("service_data"):
+            pool["svc"].append(svc(inp["service_data"]))
+        if inp.get("service_uuids"):
+            pool["uuids"].append(list(inp["service_uuids"]))
+        if case["fn"] == "classify_device_detail":
+            if inp.get("name"):
+                pool["names"].append(inp["name"])
+            if inp.get("vendor"):
+                pool["vendors"].append(inp["vendor"])
+    for line in (ROOT / "tests/golden/advdecode.jsonl").read_text().splitlines():
+        inp = json.loads(line)["input"]
+        if inp.get("manufacturer_data"):
+            pool["mfg"].append(mfg(inp["manufacturer_data"]))
+        if inp.get("service_data"):
+            pool["svc"].append(svc(inp["service_data"]))
+    for line in (ROOT / "tests/golden/fastpair.jsonl").read_text().splitlines():
+        case = json.loads(line)
+        if case["fn"] in ("decode_fastpair_battery", "identify_fastpair_device") and case["output"]:
+            pool["svc"].append(svc(case["input"]["service_data"]))
+    for k in pool:
+        # Stable, de-duplicated, small enough to keep scenarios varied but repeatable.
+        seen, out = set(), []
+        for v in pool[k]:
+            key = json.dumps(v, sort_keys=True)
+            if key not in seen:
+                seen.add(key)
+                out.append(v)
+        pool[k] = out
+    return pool
+
+
+def rpa_for(irk: bytes, rng: random.Random) -> str:
+    from bluewatch import rpa
+
+    prand = bytes([0x40 | rng.randrange(0x40), rng.randrange(256), rng.randrange(256)])
+    h = rpa._bt_ah(irk, prand)
+    return ":".join(f"{b:02X}" for b in prand + h)
+
+
+def random_mac(rng: random.Random, randomized: bool) -> str:
+    b = [rng.randrange(256) for _ in range(6)]
+    b[0] = (b[0] | 0x40) if randomized else (b[0] & 0x3C)  # 0x40: random; clear for public
+    if randomized:
+        b[0] |= 0xC0 if rng.random() < 0.3 else 0x40
+    return ":".join(f"{x:02X}" for x in b)
+
+
+class Clock:
+    now = datetime.fromtimestamp(START_MS / 1000)
+
+
+def frozen_datetime():
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):  # noqa: ARG003 - 2.1 never passes tz
+            return Clock.now
+
+    return Frozen
+
+
+class FirstSeenSet(set):
+    """`set` that iterates in first-inserted order when built from an iterable.
+
+    2.1 merges service UUIDs through `set()`, so the stored order, and with it the
+    classification, depends on the hash seed. The port keeps first-heard order (plan §11 D5);
+    pinning 2.1 to that order makes its answers comparable and the corpus reproducible.
+    """
+
+    def __init__(self, items=()):
+        order = list(dict.fromkeys(items))
+        super().__init__(order)
+        self._order = order
+
+    def __iter__(self):
+        if len(self._order) == len(self):
+            return iter(self._order)
+        return super().__iter__()
+
+
+def to_ms(dt) -> int | None:
+    if dt is None:
+        return None
+    return round(dt.timestamp() * 1000)
+
+
+def snapshot(dev, ident_names: dict[int, str]) -> dict:
+    def live(v):
+        return v if v else None
+
+    return {
+        "vendor": dev.vendor,
+        "friendly_name": dev.friendly_name,
+        "radio": dev.bt_type,
+        "auto_type": dev.auto_type,
+        "auto_confidence": dev.auto_confidence,
+        "first_seen_ms": to_ms(dev.first_seen),
+        "last_seen_ms": to_ms(dev.last_seen),
+        "total_sightings": dev.total_sightings,
+        "service_uuids": list(dev.service_uuids or []),
+        "manufacturer_data": [[int(k), v.hex()] for k, v in (dev.manufacturer_data or {}).items()],
+        "service_data": [[k, v.hex()] for k, v in (dev.service_data or {}).items()],
+        "device_class": dev.device_class,
+        "appearance": dev.appearance,
+        "name_conflict_ms": to_ms(dev.name_conflict_at),
+        "name_conflict_name": dev.name_conflict_name,
+        "identity": ident_names.get(dev.identity_id) if dev.identity_id else None,
+        "identity_link_method": dev.identity_link_method,
+        # 2.1 counts the NULL identity as 0 addresses; without an identity there is no count.
+        "identity_mac_count": dev.identity_mac_count if dev.identity_id else None,
+        "live": {
+            "apple_activity": live(dev.apple_activity),
+            "samsung_status": live(dev.samsung_status),
+            "fastpair_battery": live(dev.fastpair_battery),
+            "drone": live(dev.drone_state),
+            "rf": live(dev.rf_state),
+            "dult": live(dev.dult_state),
+            "adv": live(dev.adv_state),
+        },
+    }
+
+
+async def run_scenario(db, n: int, pool: dict, rng: random.Random) -> dict:
+    import aiosqlite
+
+    irks = []
+    for i in range(rng.randrange(3)):
+        irks.append([f"key{i}", bytes(rng.randrange(256) for _ in range(16)).hex()])
+    for label, hexkey in irks:
+        await db.add_irk_key(label, hexkey)
+    vendor_map = []
+    for _ in range(rng.randrange(3)):
+        vendor_map.append([rng.choice(pool["names"]), rng.choice(pool["vendors"])])
+    async with aiosqlite.connect(db.DB_PATH) as c:
+        for name, vendor in vendor_map:
+            await c.execute(
+                "INSERT INTO name_vendor_map (name, vendor) VALUES (?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET vendor = excluded.vendor",
+                (name, vendor),
+            )
+        await c.commit()
+
+    # A small cast of addresses, so updates, conflicts and rotations happen.
+    macs = [random_mac(rng, rng.random() < 0.7) for _ in range(rng.randrange(2, 7))]
+    for label, hexkey in irks:
+        for _ in range(rng.randrange(1, 3)):
+            macs.append(rpa_for(bytes.fromhex(hexkey), rng))
+    shared_name = rng.choice(pool["names"])
+    shape = {
+        "mfg": rng.choice(pool["mfg"]),
+        "svc": rng.choice(pool["svc"]),
+        "uuids": rng.choice(pool["uuids"]),
+        "appearance": rng.choice([None, 64, 192]),
+        "rssi": rng.randrange(-90, -40),
+    }
+
+    steps = []
+    t = START_MS + n * 86_400_000
+    for _ in range(rng.randrange(4, 18)):
+        rotate = rng.random() < 0.2
+        if rotate:
+            # A nameless address rotation: same advertisement shape, new random address,
+            # inside the 10 s - 20 min handover window.
+            t += rng.choice([15_000, 60_000, 300_000, 900_000])
+        else:
+            t += rng.choice([1_000, 5_000, 15_000, 60_000, 300_000, 1_500_000, 4_000_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        if rotate:
+            macs.append(random_mac(rng, True))
+            mac = macs[-1]
+        elif rng.random() < 0.15:
+            macs.append(random_mac(rng, True))
+            mac = macs[-1]
+        else:
+            mac = rng.choice(macs)
+        same_shape = rotate or rng.random() < 0.3
+        obs = {
+            "address": mac,
+            "vendor": rng.choice(pool["vendors"]) if rng.random() < 0.2 else None,
+            "name": (shared_name if rng.random() < 0.5 else rng.choice(pool["names"]))
+            if rng.random() < 0.35 and not rotate else None,
+            "rssi": (shape["rssi"] + rng.randrange(-6, 7) if same_shape else rng.randrange(-100, -30))
+            if rng.random() < 0.9 else None,
+            "service_uuids": (shape["uuids"] if same_shape else rng.choice(pool["uuids"]))
+            if rotate or rng.random() < 0.4 else [],
+            "radio": rng.choice(["ble", "ble", "ble", "classic"]),
+            "device_class": rng.choice([None, None, 0x240404, 0x5a020c, 0]),
+            "manufacturer_data": (shape["mfg"] if same_shape else rng.choice(pool["mfg"]))
+            if rotate or rng.random() < 0.6 else [],
+            "service_data": (shape["svc"] if same_shape else rng.choice(pool["svc"]))
+            if rotate or rng.random() < 0.4 else [],
+            "appearance": shape["appearance"] if same_shape
+            else rng.choice([None, None, None, 64, 192, 961]),
+            "rf_state": None,
+        }
+        if rng.random() < 0.05 and not rotate:
+            obs["radio"] = "rf"
+            obs["rf_state"] = {"model": rng.choice(["Acurite-Tower", "LaCrosse-TX141THBv2"]),
+                               "temperature_C": rng.randrange(-200, 400) / 10,
+                               "battery_ok": rng.choice([0, 1])}
+        if rng.random() < 0.1 and not rotate:
+            obs["service_uuids"] = obs["service_uuids"] + ["ble-sig:malformed"]
+        _, is_new = await db.upsert_device(
+            obs["address"],
+            vendor=obs["vendor"],
+            friendly_name=obs["name"],
+            rssi=obs["rssi"],
+            service_uuids=list(obs["service_uuids"]) or None,
+            bt_type=obs["radio"],
+            device_class=obs["device_class"],
+            manufacturer_data={k: bytes.fromhex(v) for k, v in obs["manufacturer_data"]} or None,
+            service_data={k: bytes.fromhex(v) for k, v in obs["service_data"]} or None,
+            appearance=obs["appearance"],
+            rf_state=obs["rf_state"],
+        )
+        async with aiosqlite.connect(db.DB_PATH) as c:
+            async with c.execute("SELECT id, name FROM identities") as cur:
+                ident_names = dict(await cur.fetchall())
+        # 2.1 returns the row read before the type refresh; read it back (plan §11 D6).
+        dev = await db.get_device(mac)
+        steps.append({"t": t, "obs": obs, "is_new": is_new, "device": snapshot(dev, ident_names)})
+    return {"scenario": n, "irks": irks, "vendor_map": vendor_map, "steps": steps}
+
+
+async def main() -> None:
+    import bluewatch.db as db
+
+    db.datetime = frozen_datetime()
+    db.set = FirstSeenSet
+    pool = load_pool()
+    rng = random.Random(SEED)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in range(SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"s{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_scenario(db, n, pool, rng), sort_keys=True))
+    (OUT / "store_devices.jsonl").write_text("\n".join(lines) + "\n")
+
+
+asyncio.run(main())

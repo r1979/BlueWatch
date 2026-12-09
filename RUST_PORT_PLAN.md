@@ -640,6 +640,9 @@ Python is not patched. Parity tests exclude these explicitly.
 | D2 | `int(s, 16)` accepts non-ASCII decimal digits (`"٣٠٨٠"` → 0x3080) in UUID and MAC fields | `classifier.py:_short_uuid`, `is_randomized_mac` | ASCII hex only |
 | D3 | `OperatorWatch.feed` raises on a NaN or infinite RSSI (`int(round(x))`) | `lorawan.py` | hit reported without RSSI |
 | D4 | a protobuf length-delimited field read as a varint (`bytes(n)` on an int) makes a name of `n` NUL bytes, and raises `MemoryError`/`OverflowError` out of the decoder for a large `n` | `lorasniff.py:MeshtasticDecoder` | the field counts as empty |
+| D5 | `upsert_device` merges service UUIDs through `set()`: the stored order, and the classification that reads it, depend on `PYTHONHASHSEED` | `db.py:upsert_device` | first-heard order; the store exporter pins 2.1's `set` to that order |
+| D6 | `upsert_device` returns the row read before `_refresh_auto_type`, so the caller sees the previous automatic type | `db.py:upsert_device` | returns the row after the refresh |
+| D7 | the same IRK can be added twice, under two labels (the newest label wins) | `db.py:add_irk_key` | refused (`DuplicateIrk`), by a keyed tag |
 
 ---
 

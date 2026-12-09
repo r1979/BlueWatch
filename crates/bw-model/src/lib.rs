@@ -4,13 +4,15 @@
 #![warn(missing_docs)]
 
 pub mod adv;
+pub mod device;
 mod device_type;
 pub mod live;
 pub mod mesh;
 mod time;
 
 pub use adv::AdvBlock;
+pub use device::{Device, LinkMethod, LiveKind, LiveState, NotifyMode, Radio};
 pub use device_type::{Confidence, DeviceType};
-pub use live::{AppleActivity, DroneRemoteId, SamsungStatus};
+pub use live::{AppleActivity, DroneRemoteId, DultState, SamsungStatus};
 pub use mesh::{MeshMessage, MeshNetwork, MeshNode, MeshPacketKey};
 pub use time::UtcMs;

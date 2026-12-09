@@ -7,11 +7,14 @@ use hmac as _;
 use r2d2 as _;
 use r2d2_sqlite as _;
 use refinery as _;
+use serde_json as _;
 use sha2 as _;
 use thiserror as _;
 use zeroize as _;
 
-use bw_store::{DbKey, Error, Options, Result, Store};
+use bw_decode::rpa::Irk;
+use bw_model::UtcMs;
+use bw_store::{DbKey, Error, Observation, Options, Result, Store};
 use rusqlite::params;
 
 fn key(b: u8) -> DbKey {
@@ -125,5 +128,54 @@ fn secrets_are_sealed_per_key() -> Result<()> {
     let s = Store::open(dir.path().join("db"), &key(4), Options::default())?;
     let sealed = s.secrets().seal("wigle", b"token")?;
     assert_eq!(s.secrets().open("wigle", &sealed)?.as_slice(), b"token");
+    Ok(())
+}
+
+#[test]
+fn irk_keys_are_listed_refused_twice_and_deleted() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("k.db"), &key(4), Options::default())?;
+    let irk = Irk::from_bytes([0x11; 16]);
+    let a = s.add_irk_key("phone", &irk, UtcMs::from_millis(5))?;
+    let b = s.add_irk_key("watch", &Irk::from_bytes([0x22; 16]), UtcMs::from_millis(6))?;
+    assert!(matches!(
+        s.add_irk_key("again", &irk, UtcMs::EPOCH),
+        Err(Error::DuplicateIrk)
+    ));
+    let keys = s.irk_keys()?;
+    assert_eq!(
+        keys.iter()
+            .map(|k| (k.id, k.label.as_str()))
+            .collect::<Vec<_>>(),
+        [(b, "watch"), (a, "phone")]
+    );
+    assert_eq!(keys.last().map(|k| k.created), Some(UtcMs::from_millis(5)));
+    s.delete_irk_key(b)?;
+    assert_eq!(s.irk_keys()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn upsert_counts_sightings_and_reads_back() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("d.db"), &key(5), Options::default())?;
+    assert!(s.get_device("00:11:22:33:44:55")?.is_none());
+    let obs = || Observation {
+        address: "00:11:22:33:44:55".into(),
+        rssi: Some(-50),
+        ..Observation::default()
+    };
+    let (d, new) = s.upsert_device(obs(), UtcMs::from_millis(1_000))?;
+    assert!(new);
+    assert_eq!(d.total_sightings, 1);
+    let (d, new) = s.upsert_device(obs(), UtcMs::from_millis(2_000))?;
+    assert!(!new);
+    assert_eq!(
+        (d.total_sightings, d.last_seen),
+        (2, Some(UtcMs::from_millis(2_000)))
+    );
+    let hours: i64 =
+        s.read(|c| Ok(c.query_row("SELECT count(*) FROM hourly_seen", [], |r| r.get(0))?))?;
+    assert_eq!(hours, 1);
     Ok(())
 }

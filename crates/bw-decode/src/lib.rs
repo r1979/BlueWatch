@@ -8,6 +8,7 @@
 pub mod adv;
 mod bytes;
 pub mod classify;
+mod companies;
 pub mod fastpair;
 pub mod lorawan;
 pub mod mesh;

@@ -5,7 +5,20 @@ use core::fmt;
 /// Milliseconds since the Unix epoch, UTC.
 ///
 /// The only wall-clock time type in the backend. Local time exists only in the UI.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+#[derive(
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[serde(transparent)]
 pub struct UtcMs(i64);
 
 impl UtcMs {
