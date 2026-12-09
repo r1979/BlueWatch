@@ -48,9 +48,12 @@ fuzz_toolchain := "nightly-2026-12-01"
 # and its reproducer is left in fuzz/artifacts/.
 fuzz-smoke secs="30":
     cd fuzz && cargo +{{fuzz_toolchain}} fetch --locked
-    cd fuzz && for t in $(cargo +{{fuzz_toolchain}} fuzz list); do \
+    # --target: prebuilt cargo-fuzz binaries default to their own (musl) triple, which
+    # cannot link the sanitizer; build for the host instead.
+    cd fuzz && host=$(rustc +{{fuzz_toolchain}} -vV | sed -n 's/^host: //p') && \
+    for t in $(cargo +{{fuzz_toolchain}} fuzz list); do \
         mkdir -p corpus/$t && \
-        cargo +{{fuzz_toolchain}} fuzz run $t corpus/$t seeds/$t -- -max_total_time={{secs}}; \
+        cargo +{{fuzz_toolchain}} fuzz run --target "$host" $t corpus/$t seeds/$t -- -max_total_time={{secs}}; \
     done
 
 # Regenerate golden fixtures from Python 2.1 without network (spike S13).
