@@ -268,7 +268,8 @@ CREATE INDEX idx_rf_readings_time ON rf_readings (at_ms);
 -- LoRa mesh -------------------------------------------------------------------------------
 
 CREATE TABLE mesh_messages (
-    id           INTEGER PRIMARY KEY,
+    -- AUTOINCREMENT: ids are never reused after a prune (paging is by id).
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
     received_ms  INTEGER NOT NULL,
     network      TEXT    NOT NULL CHECK (network IN ('meshtastic', 'meshcore', 'aprs')),
     channel      TEXT,

@@ -19,6 +19,7 @@ import os
 import random
 import sys
 import tempfile
+import types
 import time
 from datetime import datetime
 from pathlib import Path
@@ -771,6 +772,158 @@ async def run_alert_scenario(db, n: int, pool: dict, rng: random.Random) -> dict
             "crowd_rows": sorted([m, round(ts * 1000), rssi, ty] for m, ts, rssi, ty in rows)}
 
 
+MESH_SCENARIOS = 50
+NETWORKS = ["meshtastic", "meshcore", "aprs"]
+MESH_WORDS = ["hello", "Hola", "50%", "a_b", "back\\slash", "net", "QSL", "ÆØÅ", "ping"]
+
+
+def iso_any(s) -> int | None:
+    return None if s is None else iso_ms(str(s))
+
+
+def mesh_message_row(r: dict) -> list:
+    return [r["id"], iso_ms(r["received_at"]), r["network"], r["channel"], r["channel_idx"], r["sender_id"],
+            r["sender_name"], r["text"], r["rssi"], r["snr"], r["hops"], r["repeats"], r["path"]]
+
+
+def mesh_node_row(r: dict) -> list:
+    return [r["network"], r["node"], r["name"], r["short_name"], r["role"], r["hw"], r["lat"], r["lon"],
+            r["public_key"], iso_any(r["first_seen"]), iso_any(r["last_seen"]), r["packets"], r["rssi"],
+            r["best_rssi"], r["snr"], r["hops"], r["min_hops"], r["battery"], r["voltage"], r["ch_util"],
+            r["air_util"], r["temp"], r["humidity"], r["uptime"], iso_any(r["telemetry_at"])]
+
+
+def maybe(rng: random.Random, value, p: float = 0.7):
+    return value if rng.random() < p else None
+
+
+async def mesh_step(db, rng: random.Random, t: int, nodes: list, ids: list) -> dict:
+    """One random mesh operation at `t` (a whole minute plus 500 ms)."""
+    now = datetime.fromtimestamp(t / 1000)
+    net = rng.choice(NETWORKS)
+    r = rng.random()
+    if r < 0.3:
+        m = types.SimpleNamespace(
+            received_at=now, network=net, channel=rng.choice(["LongFast", "Public", "#test", "APRS"]),
+            channel_idx=rng.randrange(0, 256), sender_id=maybe(rng, rng.choice(nodes)),
+            sender_name=maybe(rng, rng.choice(MESH_WORDS)),
+            text=" ".join(rng.sample(MESH_WORDS, rng.randrange(1, 4))),
+            rssi=maybe(rng, float(rng.randrange(-130, -40))), snr=maybe(rng, rng.randrange(-80, 40) / 4),
+            hops=maybe(rng, rng.randrange(0, 7)), path=maybe(rng, "a1,b2", 0.2))
+        ids.append(await db.add_mesh_message(m))
+        return {"op": "message", "id": ids[-1], **{k: v for k, v in vars(m).items() if k != "received_at"}}
+    if r < 0.38 and ids:
+        rid = rng.choice(ids)
+        await db.count_mesh_repeat(rid)
+        return {"op": "repeat", "id": rid}
+    if r < 0.5:
+        network = maybe(rng, net, 0.4)
+        query = maybe(rng, rng.choice(MESH_WORDS + ["l", "%", "_", "\\"]), 0.5)
+        before = maybe(rng, rng.choice(ids), 0.3) if ids else None
+        limit = rng.choice([0, 3, 200, 5000])
+        got = await db.get_mesh_messages(network, query, before, limit)
+        since = t - rng.choice([60_000, 3_600_000, 86_400_000])
+        counts = await db.get_mesh_counts(datetime.fromtimestamp(since / 1000))
+        return {"op": "messages", "network": network, "query": query, "before": before, "limit": limit,
+                "got": [mesh_message_row(x) for x in got], "since": since,
+                "counts": sorted([k, v["messages"], v["senders"]] for k, v in counts.items())}
+    if r < 0.55:
+        days = rng.choice([0, 1, 2])
+        return {"op": "prune_messages", "days": days, "count": await db.prune_mesh_messages(days)}
+    if r < 0.65:
+        rows = []
+        for node in rng.sample(nodes, rng.randrange(1, min(4, len(nodes) + 1))):
+            seen = t - rng.randrange(0, 3) * 86_400_000 - rng.randrange(0, 1000) * 60_000
+            tele = {k: maybe(rng, rng.randrange(0, 1000) / 10, 0.4)
+                    for k in ("battery", "voltage", "ch_util", "air_util", "temp", "humidity", "uptime")}
+            rows.append({"network": net, "node": node, "name": maybe(rng, rng.choice(MESH_WORDS)),
+                         "short_name": maybe(rng, "BW"), "role": maybe(rng, "client"), "hw": maybe(rng, "TBEAM", 0.3),
+                         "lat": maybe(rng, rng.randrange(-900000, 900000) / 1e4), "lon": maybe(rng, rng.randrange(-1800000, 1800000) / 1e4),
+                         "public_key": maybe(rng, "ab" * 32, 0.3), "first_seen": datetime.fromtimestamp((seen - 86_400_000) / 1000).isoformat(),
+                         "last_seen": datetime.fromtimestamp(seen / 1000).isoformat(), "packets": rng.randrange(0, 500),
+                         "rssi": maybe(rng, float(rng.randrange(-130, -40))), "best_rssi": maybe(rng, -50.0),
+                         "snr": maybe(rng, 2.25), "hops": maybe(rng, rng.randrange(0, 7)), "min_hops": maybe(rng, 0),
+                         **tele, "telemetry_at": maybe(rng, now.isoformat(), 0.3)})
+        await db.save_mesh_nodes(rows)
+        limit = rng.choice([2, 5000])
+        out = [mesh_node_row(x) for x in await db.get_mesh_nodes(limit)]
+        return {"op": "nodes", "rows": [mesh_node_row(x) for x in rows], "limit": limit, "got": out}
+    if r < 0.7:
+        days = rng.choice([0, 1, 2])
+        return {"op": "prune_nodes", "days": days, "count": await db.prune_mesh_nodes(days)}
+    if r < 0.77:
+        rows = []
+        for _ in range(rng.randrange(1, 4)):
+            a, b = sorted(rng.sample(nodes + ["me"], 2))
+            seen = t - rng.choice([0, 86_400_000, 29 * 86_400_000, 31 * 86_400_000])
+            rows.append((net, a, b, rng.randrange(1, 50), datetime.fromtimestamp(seen / 1000).isoformat(), maybe(rng, 1.5)))
+        await db.save_mesh_links(rows)
+        got = [[x["network"], x["a"], x["b"], x["packets"], iso_ms(x["last_seen"]), x["snr"]] for x in await db.get_mesh_links()]
+        return {"op": "links", "rows": [[n, a, b, p, iso_ms(ls), snr] for n, a, b, p, ls, snr in rows], "got": got}
+    if r < 0.84:
+        tele, pos = [], []
+        for node in rng.sample(nodes, rng.randrange(1, 3)):
+            at = t - rng.choice([0, 3_600_000, 31 * 86_400_000]) - rng.randrange(0, 60) * 1000
+            ts = datetime.fromtimestamp(at / 1000).isoformat()
+            tele.append((net, node, ts, *[maybe(rng, rng.randrange(0, 1000) / 10, 0.6) for _ in range(7)]))
+            pos.append((net, node, ts, rng.randrange(-900000, 900000) / 1e4, rng.randrange(-1800000, 1800000) / 1e4))
+        await db.save_mesh_telemetry(tele)
+        await db.save_mesh_positions(pos)
+        since = t - rng.choice([3_600_000, 40 * 86_400_000])
+        when = datetime.fromtimestamp(since / 1000)
+        key = lambda x: [x["ts"], x["network"], x["node"]]
+        got_t = [[x["network"], x["node"], iso_ms(x["ts"]), x["battery"], x["voltage"], x["ch_util"], x["air_util"],
+                  x["temp"], x["humidity"], x["uptime"]] for x in sorted(await db.get_mesh_telemetry(when), key=key)]
+        got_p = [[x["network"], x["node"], iso_ms(x["ts"]), x["lat"], x["lon"]] for x in sorted(await db.get_mesh_positions(when), key=key)]
+        return {"op": "telemetry", "telemetry": [[n, node_id, iso_ms(ts), *v] for n, node_id, ts, *v in tele],
+                "positions": [[n, node_id, iso_ms(ts), la, lo] for n, node_id, ts, la, lo in pos],
+                "since": since, "got_telemetry": got_t, "got_positions": got_p}
+    hits, traffic = set(), {}
+    for _ in range(rng.randrange(1, 8)):
+        minute = (t - rng.choice([0, 60_000, 3_600_000, 5 * 3_600_000, 31 * 86_400_000])) // 60_000 * 60_000
+        ts = datetime.fromtimestamp(minute / 1000).isoformat(timespec="minutes")
+        hits.add((net, rng.choice(nodes), ts))
+        rssi = maybe(rng, float(rng.randrange(-130, -40)))
+        traffic[(net, ts)] = (rng.randrange(1, 9), rssi or 0.0, 1 if rssi is not None else 0, rssi, rssi,
+                              2.5, 1)
+    hits, traffic = sorted(hits), sorted((n, ts, *v) for (n, ts), v in traffic.items())
+    await db.save_mesh_activity(hits, traffic)
+    since = t - rng.choice([2 * 3_600_000, 86_400_000])
+    when = datetime.fromtimestamp(since / 1000)
+    act = await db.get_mesh_activity(when)
+    node = rng.choice(nodes)
+    return {"op": "activity", "hits": [[n, node_id, iso_ms(ts)] for n, node_id, ts in hits],
+            "traffic": [[n, iso_ms(ts), *v] for n, ts, *v in traffic], "since": since, "node": [net, node],
+            "got_hits": sorted([h["network"], h["node"], to_ms(h["ts"])] for h in act["hits"]),
+            "got_traffic": sorted([x["network"], to_ms(x["ts"]), x["packets"], x["rssi_sum"], x["rssi_n"], x["rssi_min"],
+                                   x["rssi_max"], x["snr_sum"], x["snr_n"]] for x in act["traffic"]),
+            "got_messages": [[to_ms(m["ts"]), m["network"], m["sender_id"]] for m in act["messages"]],
+            "hours": sorted(list(x) for x in await db.get_mesh_hours(when)),
+            "node_hours": sorted(list(x) for x in await db.get_mesh_hours(when, net, node))}
+
+
+async def run_mesh_scenario(db, n: int, rng: random.Random) -> dict:
+    """Mesh messages, node book, links, telemetry, positions and activity over a few days."""
+    t = START_MS + n * 86_400_000 + 500
+    nodes = sorted({f"!{rng.randrange(1 << 32):08x}" for _ in range(rng.randrange(3, 7))})
+    ids: list = []
+    steps = []
+    settings_in = {"meshtastic": rng.choice(["", " /dev/ttyUSB0 ", "tcp:" + "h" * 250]),
+                   "meshcore": rng.choice(["", "tcp:10.0.0.2"]), "keep_days": rng.choice([0, 7, 99999]),
+                   "sniffers": rng.sample(["", " a ", "b", "c", "d", "e"], rng.randrange(0, 6)),
+                   "hashtags": rng.sample(["x", "#x", "  ", "#" + "y" * 50, "z"], rng.randrange(0, 5))}
+    before = await db.get_mesh_settings()
+    await db.set_mesh_settings(**settings_in)
+    after = await db.get_mesh_settings()
+    for _ in range(rng.randrange(20, 50)):
+        t += rng.choice([60_000, 600_000, 3_600_000, 20 * 3_600_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        step = await mesh_step(db, rng, t, nodes, ids)
+        step["t"] = t
+        steps.append(step)
+    return {"scenario": n, "settings_default": before, "settings_in": settings_in, "settings": after, "steps": steps}
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -843,6 +996,15 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_alert_scenario(db, n, pool, rng), sort_keys=True, ensure_ascii=False))
     (OUT / "store_alerts.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 7)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in range(MESH_SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"m{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_mesh_scenario(db, n, rng), sort_keys=True, ensure_ascii=False))
+    (OUT / "store_mesh.jsonl").write_text("\n".join(lines) + "\n")
 
 
 asyncio.run(main())

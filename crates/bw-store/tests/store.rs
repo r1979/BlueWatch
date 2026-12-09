@@ -14,7 +14,9 @@ use thiserror as _;
 use zeroize as _;
 
 use bw_decode::rpa::Irk;
-use bw_model::{AlertReason, Confidence, CrowdCounts, DeviceGroup, Settings, UtcMs};
+use bw_model::{
+    AlertReason, Confidence, CrowdCounts, DeviceGroup, MeshLink, MeshNetwork, Settings, UtcMs,
+};
 use bw_store::{
     AlertRule, DbKey, DeviceQuery, Error, NotifyEvent, NotifyOverride, Observation, Options,
     Result, Store,
@@ -494,5 +496,42 @@ fn crowd_peaks_and_alert_groups() -> Result<()> {
         s.alerts_since(m(1))?.first().map(|a| a.reason),
         Some(AlertReason::Watched)
     );
+    Ok(())
+}
+
+#[test]
+fn mesh_refusals_and_empty_inputs() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("m.db"), &key(12), Options::default())?;
+    let now = UtcMs::from_millis(1_000_000);
+    let link = MeshLink {
+        network: MeshNetwork::Meshcore,
+        a: "b".into(),
+        b: "a".into(),
+        packets: 1,
+        last_seen: now,
+        snr: None,
+    };
+    assert!(matches!(
+        s.save_mesh_links(&[link], now),
+        Err(Error::Invalid(_))
+    ));
+    s.save_mesh_activity(&[], &[], now)?;
+    assert_eq!(s.mesh_hour_buckets(&[], None)?, vec![]);
+    assert!(matches!(
+        s.mesh_hour_buckets(&[now, now], None),
+        Err(Error::Invalid(_))
+    ));
+    s.write(|t| {
+        t.execute(
+            "INSERT INTO mesh_hits (network, node, at_ms) VALUES ('lora', 'x', 1000000)",
+            [],
+        )?;
+        Ok(())
+    })?;
+    assert!(matches!(
+        s.mesh_hit_times(UtcMs::EPOCH),
+        Err(Error::Corrupt(_))
+    ));
     Ok(())
 }

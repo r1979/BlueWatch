@@ -19,6 +19,10 @@ pub use device::{
 };
 pub use device_type::{Confidence, DeviceType};
 pub use live::{AppleActivity, DroneRemoteId, DultState, SamsungStatus};
-pub use mesh::{MeshMessage, MeshNetwork, MeshNode, MeshPacketKey};
+pub use mesh::{
+    MeshHit, MeshLink, MeshMessage, MeshNetwork, MeshNode, MeshNodeRecord, MeshPacketKey,
+    MeshPosition, MeshSettings, MeshTelemetry, MeshTelemetryReading, MeshTraffic,
+    StoredMeshMessage,
+};
 pub use settings::{DeviceGroup, Settings};
 pub use time::UtcMs;
