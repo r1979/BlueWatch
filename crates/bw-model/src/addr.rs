@@ -115,12 +115,7 @@ fn parse_octet(s: &str) -> Result<u8, BdAddrParseError> {
         [hi, lo] => (hi, lo),
         _ => return Err(BdAddrParseError),
     };
-    let hi = char::from(hi).to_digit(16).ok_or(BdAddrParseError)?;
-    let lo = char::from(lo).to_digit(16).ok_or(BdAddrParseError)?;
-    hi.checked_mul(16)
-        .and_then(|h| h.checked_add(lo))
-        .and_then(|v| u8::try_from(v).ok())
-        .ok_or(BdAddrParseError)
+    crate::hex_byte(char::from(hi), char::from(lo)).ok_or(BdAddrParseError)
 }
 
 #[cfg(test)]

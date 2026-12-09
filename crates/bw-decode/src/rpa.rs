@@ -6,7 +6,7 @@
 
 use aes::Aes128;
 use aes::cipher::{BlockCipherEncrypt, KeyInit};
-use bw_model::BdAddr;
+use bw_model::{BdAddr, hex_byte};
 use core::fmt;
 use core::fmt::Write as _;
 use subtle::ConstantTimeEq;
@@ -77,6 +77,8 @@ impl Irk {
         // the key is freed unwiped and no digit can be skipped.
         let mut out = Zeroizing::new(String::with_capacity(32));
         let written = write!(out, "{:032x}", u128::from_be_bytes(self.0));
+        // `fmt::Write` for `String` is infallible (it only grows the string), so there is no
+        // error to handle or log; the check documents that in debug builds.
         debug_assert!(written.is_ok(), "writing to a String cannot fail");
         out
     }
@@ -105,16 +107,12 @@ impl Irk {
         }
         // Built in place so the partial key is wiped if a later digit is rejected.
         let mut irk = Self([0; 16]);
-        let mut nibbles = digits().map(|c| c.to_digit(16));
+        let mut chars = digits();
         for byte in &mut irk.0 {
-            let (Some(Some(hi)), Some(Some(lo))) = (nibbles.next(), nibbles.next()) else {
+            let (Some(hi), Some(lo)) = (chars.next(), chars.next()) else {
                 return Err(IrkParseError::NotHex);
             };
-            // Two hex digits always fit in a u8; the error path is defensive only.
-            let value = hi.checked_mul(16).and_then(|h| h.checked_add(lo));
-            *byte = value
-                .and_then(|v| u8::try_from(v).ok())
-                .ok_or(IrkParseError::NotHex)?;
+            *byte = hex_byte(hi, lo).ok_or(IrkParseError::NotHex)?;
         }
         Ok(irk)
     }

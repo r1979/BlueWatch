@@ -137,6 +137,8 @@ fn port(case: &Value, at: &str) -> Value {
         }
         "parse_irk_hex" => match Irk::parse_hex(input.as_str().unwrap()) {
             Ok(irk) => serde_json::json!({ "ok": irk.to_hex().as_str() }),
+            // 2.1 raised ValueError for every failure, so parity cannot tell the kinds apart;
+            // the unit tests in rpa.rs check Length vs NotHex exactly.
             Err(_) => serde_json::json!({ "err": "ValueError" }),
         },
         other => panic!("{at}: fixture function {other} has no port"),
