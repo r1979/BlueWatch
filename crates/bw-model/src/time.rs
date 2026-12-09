@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 pub struct UtcMs(i64);
 
 /// A millisecond count outside the range a [`UtcMs`] may hold.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+#[error("{0} ms is outside 1970-01-01T00:00:00Z ..= 9999-12-31T23:59:59.999Z")]
 pub struct OutOfRange(i64);
 
 impl OutOfRange {
@@ -26,18 +27,6 @@ impl OutOfRange {
         self.0
     }
 }
-
-impl fmt::Display for OutOfRange {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{} ms is outside 1970-01-01T00:00:00Z ..= 9999-12-31T23:59:59.999Z",
-            self.0
-        )
-    }
-}
-
-impl core::error::Error for OutOfRange {}
 
 /// A signed span of time in milliseconds.
 ///
@@ -187,6 +176,14 @@ mod tests {
         );
         assert_eq!(serde_json::from_str::<UtcMs>("42").unwrap(), t(42));
         assert!(serde_json::from_str::<UtcMs>("\"42\"").is_err());
+    }
+
+    #[test]
+    fn out_of_range_message_names_value_and_bounds() {
+        assert_eq!(
+            OutOfRange(-1).to_string(),
+            "-1 ms is outside 1970-01-01T00:00:00Z ..= 9999-12-31T23:59:59.999Z"
+        );
     }
 
     #[test]

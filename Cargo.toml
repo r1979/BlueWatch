@@ -5,7 +5,7 @@ members = ["crates/*", "bins/*"]
 exclude = ["spikes/*", "fuzz"]
 
 [workspace.package]
-version = "3.14.0-alpha.0"
+version = "3.15.0-alpha.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -37,6 +37,8 @@ bw-app = { path = "crates/bw-app" }
 proptest = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Error enums in library crates (AGENTS.md B§5.1).
+thiserror = "2"
 
 # Workspace lints (plan §12.1). bw-hci repeats this table with `unsafe_code = "allow"`;
 # tools/check_lints.py keeps both in sync.
