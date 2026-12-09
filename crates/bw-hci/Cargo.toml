@@ -10,7 +10,7 @@ publish = false
 
 # bw-hci is the only crate allowed to use `unsafe` (plan §2.9). Cargo cannot override a
 # single workspace lint, so this table repeats the workspace table with `unsafe_code`
-# relaxed. tools/check_lints.py keeps the two tables in sync.
+# relaxed. tools/rust/check_lints.py keeps the two tables in sync.
 [lints.rust]
 unsafe_code = "allow"
 unused_crate_dependencies = "warn"

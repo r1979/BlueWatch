@@ -32,8 +32,9 @@ impl OutOfRange {
 /// A signed span of time in milliseconds.
 ///
 /// Any `i64` is valid, unlike [`UtcMs`] (ADR-028 limits instants, not spans); the checked
-/// operations report overflow, including negating `i64::MIN`. Serializes as a bare integer of milliseconds. There is deliberately no `Default`: a
-/// forgotten timeout must not silently become zero; write [`DurationMs::ZERO`] when meant.
+/// operations report overflow, including negating `i64::MIN`. Serializes as a bare integer of
+/// milliseconds. There is deliberately no `Default`: a forgotten timeout must not silently
+/// become zero; write [`DurationMs::ZERO`] when meant.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct DurationMs(i64);
@@ -256,7 +257,10 @@ mod tests {
 
     proptest! {
         #[test]
-        fn add_then_diff_round_trips(base in 1_i64 << 41..1_i64 << 47, delta in -1_i64 << 40..1_i64 << 40) {
+        fn add_then_diff_round_trips(
+            base in 1_i64 << 41..1_i64 << 47,
+            delta in -1_i64 << 40..1_i64 << 40,
+        ) {
             let start = t(base);
             let d = DurationMs::from_millis(delta);
             let later = start.checked_add(d);
@@ -277,7 +281,10 @@ mod tests {
         }
 
         #[test]
-        fn duration_add_sub_round_trips(a in -1_i64 << 62..1_i64 << 62, b in -1_i64 << 62..1_i64 << 62) {
+        fn duration_add_sub_round_trips(
+            a in -1_i64 << 62..1_i64 << 62,
+            b in -1_i64 << 62..1_i64 << 62,
+        ) {
             let (a, b) = (DurationMs::from_millis(a), DurationMs::from_millis(b));
             prop_assert_eq!(a.checked_add(b).and_then(|s| s.checked_sub(b)), Some(a));
         }

@@ -25,13 +25,15 @@ lint:
 deny:
     cargo deny --all-features check
 
-# Dependency direction, core purity, fuzz lockfile sync, lint-table sync and TODO hygiene.
+# Dependency direction, core purity, fuzz lockfile sync, lint-table sync and TODO hygiene,
+# then negative tests proving each of those checks fails on a planted violation.
 structure:
     python3 tools/rust/check_deps.py
     python3 tools/rust/check_purity.py
     python3 tools/rust/check_fuzz_lock.py
     python3 tools/rust/check_lints.py
     tools/rust/check_todos.sh
+    python3 tools/rust/test_checks.py
 
 # Crates compiled for the browser; they may not use a runtime, threads, the filesystem or the
 # OS clock (AGENTS.md B§3.9).
