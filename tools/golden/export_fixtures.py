@@ -409,6 +409,9 @@ def export_advdecode_targeted(adv, rng: random.Random) -> list[dict]:
                 "1234fcd2", "fcd", " fcd", "+fcd", "f_cd", "0xfc", "fcd2-", "fc-d2", "zzzz", "",
                 "0000fcd2000010008000-00805f9b34fb"):
         cases.append((None, {key: bytes([0x40, 0x01, 66])}, None, None))
+    # 2.1 slices service keys by code point: "0000fcd\u0662..." is BTHome (0xFCD2).
+    for key in ("0000fcd\u0662-0000-1000-8000-00805f9b34fb", "0000fcd\u0662"):
+        cases.append((None, {key: bytes([0x40, 0x01, 66])}, None, None))
     for key in ("fe03", "0000fe03", "FE03", "1fe03", "fe0"):
         cases.append(({0x0171: bytes([0x04, 0x03])}, None, [key], None))
 
@@ -451,6 +454,11 @@ def export_classifier(cls, src: str, rng: random.Random) -> list[dict]:
         case(vendor=w, mac=rng.choice(macs))
     classifier_targeted(cls, case, rng)
     classifier_helpers(cls, rows, rng)
+    # Short UUIDs are `int(x, 16)` of code points 4..8: Unicode digits, a space or "0x" count.
+    base = "-0000-1000-8000-00805f9b34fb"
+    for u in ("0000\u0663\u0660\u0668\u0661" + base, "\u0663\u0660\u0668\u0661", "0000\u0661\u0668\u0660\u0662" + base,
+              "\u0661\u0668\u0660\u0662", "0x30", "0000 308" + base):
+        case(service_uuids=[u])
     return rows
 
 
