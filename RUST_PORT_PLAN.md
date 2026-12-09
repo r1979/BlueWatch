@@ -650,6 +650,7 @@ Python is not patched. Parity tests exclude these explicitly.
 | D12 | groups nest to any depth, a group can be its own parent, and a taken name raises a bare `IntegrityError` | `db.py:create_group`, `update_group` | one level only, checked; `Invalid` errors |
 | D13 | open alerts with the same last-seen time come in no set order | `db.py:get_open_type_alerts` | ties by newest alert first |
 | D14 | mesh nodes, links, telemetry, positions and hits with the same time come in no set order; a hashtag over 40 characters is checked for repeats before it is cut, so two can end up the same | `db.py:get_mesh_*`, `set_mesh_settings` | ties by key; repeats checked after the cut |
+| D15 | sub-GHz band buckets, band events, readings and hits with the same time come in no set order (a `LIMIT` can cut ties at random); readings and hits are pruned at most hourly, so expired rows can still be read | `db.py:get_rf_*`, `save_rf_reading`, `save_rf_hit` | ties by key; every save prunes |
 
 ---
 

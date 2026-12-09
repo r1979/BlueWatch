@@ -14,6 +14,7 @@ mod devices;
 mod irk;
 mod key;
 mod mesh;
+mod rf;
 mod secret;
 mod sightings;
 mod stats;
@@ -37,6 +38,10 @@ pub use devices::Observation;
 pub use irk::IrkEntry;
 pub use key::{DbKey, KEY_LEN, KeyProvider, KeyfileProvider};
 pub use mesh::{MESH_ACTIVITY_DAYS, MESH_SETTINGS_KEY, MeshActivity};
+pub use rf::{
+    RF_BAND_KEEP_DAYS, RF_HIT_KEEP_DAYS, RF_LOG_MAX_ROWS, RF_READING_BUCKET_MINUTES,
+    RF_READING_KEEP_DAYS, RF_SETTINGS_KEY,
+};
 pub use secret::SecretBox;
 pub use stats::{DashboardStats, FilterCounts, GlobalStats, LiveStats, MostSeen};
 

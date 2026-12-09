@@ -924,6 +924,118 @@ async def run_mesh_scenario(db, n: int, rng: random.Random) -> dict:
     return {"scenario": n, "settings_default": before, "settings_in": settings_in, "settings": after, "steps": steps}
 
 
+RF_SCENARIOS = 40
+RF_FREQS = ["433.92M", "868.3M", "315M", "433.92M + 868.3M"]
+RF_KEYS = ["Acurite-Tower:1:42", "Nexus-TH:3:7", "TPMS:abc", "Oregon:9", "x"]
+RF_CATS = ["car", "remote", "weather", "other"]
+
+
+def dec(rng: random.Random, lo: int, hi: int) -> float:
+    return rng.randrange(lo * 10, hi * 10) / 10
+
+
+def rf_values(rng: random.Random) -> dict:
+    out = {}
+    for name, lo, hi in [("temperature", -30, 45), ("humidity", 0, 100), ("channel", 1, 4), ("rain_mm", 0, 99)]:
+        if rng.random() < 0.6:
+            out[name] = dec(rng, lo, hi)
+    return out
+
+
+def rf_event_row(e: dict) -> list:
+    return [e["freq"], iso_any(e["started"]), iso_any(e["ended"]), e["baseline"], e["peak"], e["delta"],
+            e["kind"]]
+
+
+async def rf_step(db, rng: random.Random, t: int) -> dict:
+    """One random sub-GHz operation at `t` (half a second past a whole second)."""
+    now = datetime.fromtimestamp(t / 1000)
+    since = t - rng.choice([60_000, 900_000, 3_600_000, 86_400_000, 40 * 86_400_000])
+    r = rng.random()
+    if r < 0.12:
+        model, key = maybe(rng, rng.choice(["Acurite", "TPMS", "Nexus"])), maybe(rng, rng.choice(RF_KEYS))
+        rssi, raw = maybe(rng, dec(rng, -30, 0)), {"model": model, "id": rng.randrange(256), "t": "é"}
+        await db.log_rf_event(model, key, rssi, raw)
+        return {"op": "log", "model": model, "key": key, "rssi": rssi, "raw": raw}
+    if r < 0.15:
+        n = rng.choice([3, 40, 5003])
+        for k in range(n):
+            await db.log_rf_event("burst", f"b{k}", -float(k % 90), {"k": k})
+        return {"op": "burst", "n": n}
+    if r < 0.25:
+        limit = rng.choice([0, 3, 200, 6000])
+        got = await db.get_rf_log(limit)
+        return {"op": "log_read", "limit": limit,
+                "got": [[x["id"], x["model"], x["device_key"], x["rssi"], x["raw"]] for x in got]}
+    if r < 0.38:
+        rows = []
+        for _ in range(rng.randrange(0, 4)):
+            start = t - 500 - (t - 500) % 300_000 - rng.choice([0, 300_000, 3 * 86_400_000, 8 * 86_400_000])
+            rows.append([rng.choice(RF_FREQS), start, dec(rng, -110, -50), dec(rng, -100, -20),
+                         rng.randrange(0, 600), rng.randrange(0, 40)])
+        await db.save_rf_band_rows([(f, {"start": datetime.fromtimestamp(s / 1000), "avg": a, "max": m, "n": n,
+                                         "decodes": d}) for f, s, a, m, n, d in rows])
+        return {"op": "band", "rows": rows}
+    if r < 0.46:
+        got = await db.get_rf_band_history(datetime.fromtimestamp(since / 1000))
+        got = sorted(([to_ms(x["start"]), x["freq"], x["avg"], x["max"], x["n"], x["decodes"]] for x in got),
+                     key=lambda x: (x[0], x[1]))
+        return {"op": "band_history", "since": since, "got": got}
+    if r < 0.56:
+        started = t - rng.choice([0, 60_000, 86_400_000, 29 * 86_400_000])
+        ev = {"freq": rng.choice(RF_FREQS), "started": datetime.fromtimestamp(started / 1000),
+              "ended": maybe(rng, datetime.fromtimestamp((started + 120_000) / 1000), 0.5),
+              "baseline": maybe(rng, dec(rng, -110, -80), 0.9), "peak": maybe(rng, dec(rng, -80, -20), 0.9)}
+        await db.save_rf_band_event(ev)
+        return {"op": "band_event", "freq": ev["freq"], "started": started, "ended": to_ms(ev["ended"]),
+                "baseline": ev["baseline"], "peak": ev["peak"]}
+    if r < 0.64:
+        limit = rng.choice([0, 2, 30])
+        got = sorted((rf_event_row(e) for e in await db.get_rf_band_events(10**6)), key=lambda x: (-x[1], x[0]))
+        return {"op": "band_events", "limit": limit, "got": got[:limit]}
+    if r < 0.76:
+        key, values, rssi = rng.choice(RF_KEYS), rf_values(rng), maybe(rng, dec(rng, -30, 0))
+        db._rf_readings_pruned = -1e12
+        await db.save_rf_reading(key, values, rssi, now)
+        return {"op": "reading", "key": key, "values": values, "rssi": rssi}
+    if r < 0.84:
+        key = maybe(rng, rng.choice(RF_KEYS), 0.4)
+        got = await db.get_rf_readings(datetime.fromtimestamp(since / 1000), key)
+        got = sorted(([x["device_key"], to_ms(x["ts"]), x["values"], x["rssi"]] for x in got),
+                     key=lambda x: (x[1], x[0]))
+        return {"op": "readings", "since": since, "key": key, "got": got}
+    if r < 0.94:
+        key, cat, info = rng.choice(RF_KEYS), rng.choice(RF_CATS), maybe(rng, rng.choice(["21.5 °C", "ch 2", ""]))
+        db._rf_hits_pruned = -1e12
+        await db.save_rf_hit(key, cat, info, now)
+        return {"op": "hit", "key": key, "cat": cat, "info": info}
+    got = await db.get_rf_hits(datetime.fromtimestamp(since / 1000))
+    got = sorted(([x["key"], to_ms(x["ts"]), x["cat"], x["info"]] for x in got), key=lambda x: (x[1], x[0]))
+    return {"op": "hits", "since": since, "got": got}
+
+
+async def run_rf_scenario(db, n: int, rng: random.Random) -> dict:
+    """Sub-GHz settings, firehose log, band monitor, climate readings and day-ring hits."""
+    t = START_MS + n * 86_400_000 + rng.randrange(0, 3_600) * 1000 + 500
+    enabled, freqs = await db.get_rtl433_settings()
+    default = {"enabled": enabled, "frequencies": freqs, "meters": await db.get_rtl433_meters()}
+    settings_in = {"enabled": rng.random() < 0.5, "frequencies": rng.choice(["", "433.92M", "315M,915M"]),
+                   "meters": rng.choice(["off", "eu", "na"])}
+    await db.set_rtl433_settings(settings_in["enabled"], settings_in["frequencies"])
+    await db.set_rtl433_meters(settings_in["meters"])
+    enabled, freqs = await db.get_rtl433_settings()
+    after = {"enabled": enabled, "frequencies": freqs, "meters": await db.get_rtl433_meters()}
+    steps = []
+    for _ in range(rng.randrange(30, 70)):
+        t += rng.choice([37_000, 37_000, 300_000, 300_000, 900_000, 3_600_000, 2 * 86_400_000, 9 * 86_400_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        step = await rf_step(db, rng, t)
+        step["t"] = t
+        steps.append(step)
+    return {"scenario": n, "settings_default": default, "settings_in": settings_in, "settings": after,
+            "steps": steps}
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -1005,6 +1117,15 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_mesh_scenario(db, n, rng), sort_keys=True, ensure_ascii=False))
     (OUT / "store_mesh.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 8)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in range(RF_SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"r{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_rf_scenario(db, n, rng), sort_keys=True, ensure_ascii=False))
+    (OUT / "store_rf.jsonl").write_text("\n".join(lines) + "\n")
 
 
 asyncio.run(main())

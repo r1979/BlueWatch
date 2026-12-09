@@ -9,6 +9,7 @@ pub mod device;
 mod device_type;
 pub mod live;
 pub mod mesh;
+pub mod rf;
 pub mod settings;
 mod time;
 
@@ -23,6 +24,10 @@ pub use mesh::{
     MeshHit, MeshLink, MeshMessage, MeshNetwork, MeshNode, MeshNodeRecord, MeshPacketKey,
     MeshPosition, MeshSettings, MeshTelemetry, MeshTelemetryReading, MeshTraffic,
     StoredMeshMessage,
+};
+pub use rf::{
+    MeterRegion, RfBandEvent, RfBandRow, RfCategory, RfHit, RfLogEntry, RfReading, RfSettings,
+    RfValues,
 };
 pub use settings::{DeviceGroup, Settings};
 pub use time::UtcMs;
