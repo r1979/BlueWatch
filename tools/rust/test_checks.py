@@ -129,6 +129,10 @@ class StructureChecks(unittest.TestCase):
         self.repo.append("tools/rust/pure_clippy.toml", "\n# changed\n")
         self.assert_fails("check_purity.py", "clippy.toml: missing or out of date")
 
+    def test_purity_requires_fuzz_target_for_pure_crate_with_code(self) -> None:
+        (self.repo.root / "fuzz/fuzz_targets/rpa_parse.rs").unlink()
+        self.assert_fails("check_purity.py", "bw-decode: has code but no fuzz target")
+
     # check_lints.py
 
     def test_lints_rejects_bw_hci_drift(self) -> None:

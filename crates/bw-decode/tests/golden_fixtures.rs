@@ -1,7 +1,11 @@
-//! Checks that the Python 2.1 golden fixtures (spike S13) are present and well-formed.
-//! The parity assertions against the Rust decoders are added in P1 as each decoder lands.
+//! Parity with Python 2.1 through the golden fixtures (spike S13, AGENTS.md B§2.1, B§2.6).
+//!
+//! Every case of a ported fixture is run through the Rust port and must match 2.1, unless
+//! `tests/golden/exclusions.toml` lists it with a plan §11 issue. Fixtures whose module is not
+//! ported yet are only checked for shape; each port moves its file into `PORTED`.
 #![expect(
     clippy::unwrap_used,
+    clippy::panic,
     reason = "test helpers outside #[test] fns; a failure is the test result"
 )]
 #![expect(
@@ -9,35 +13,132 @@
     reason = "the test harness reads fixture files; the I/O ban applies to bw-decode itself"
 )]
 
-use bw_decode as _;
+// Dependencies of the library or of other test targets; unused in this one.
+use aes as _;
+use proptest as _;
+use thiserror as _;
 
+use bw_decode::rpa::{BdAddr, Irk, ah, resolves};
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::fmt::Write;
 use std::fs;
 use std::path::PathBuf;
+
+/// Fixtures with a Rust port, compared case by case.
+const PORTED: &[&str] = &["rpa.jsonl"];
+/// Fixtures still waiting for their port, with the minimum case count they must keep.
+const SHAPE_ONLY: &[(&str, usize)] = &[("advdecode.jsonl", 500), ("classifier.jsonl", 2500)];
 
 fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")
 }
 
-fn load(name: &str) -> Vec<serde_json::Value> {
+/// `(1-based line, row)` for every case in a fixture file.
+fn load(name: &str) -> Vec<(usize, Value)> {
     let text = fs::read_to_string(golden_dir().join(name)).unwrap();
     text.lines()
-        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .enumerate()
+        .map(|(i, l)| (i + 1, serde_json::from_str::<Value>(l).unwrap()))
         .collect()
 }
 
+/// Excluded `(file, line)` pairs. Every entry must name an existing case, a plan §11 issue
+/// and a reason.
+fn exclusions() -> BTreeSet<(String, usize)> {
+    let text = fs::read_to_string(golden_dir().join("exclusions.toml")).unwrap();
+    let doc: toml::Table = toml::from_str(&text).unwrap();
+    let Some(entries) = doc.get("exclude") else {
+        return BTreeSet::new();
+    };
+    let mut out = BTreeSet::new();
+    for e in entries.as_array().unwrap() {
+        let file = e["file"].as_str().unwrap().to_owned();
+        let line = usize::try_from(e["line"].as_integer().unwrap()).unwrap();
+        assert!(
+            !e["issue"].as_str().unwrap().is_empty(),
+            "{file}:{line}: exclusion without issue"
+        );
+        assert!(
+            !e["reason"].as_str().unwrap().is_empty(),
+            "{file}:{line}: exclusion without reason"
+        );
+        assert!(
+            line >= 1 && line <= load(&file).len(),
+            "{file}:{line}: no such case"
+        );
+        assert!(
+            out.insert((file.clone(), line)),
+            "{file}:{line}: excluded twice"
+        );
+    }
+    out
+}
+
+fn hex<const N: usize>(s: &str) -> [u8; N] {
+    let bytes: Vec<u8> = (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect();
+    bytes.try_into().unwrap()
+}
+
+/// The Rust port's answer for one 2.1 case, in the fixture's output encoding.
+fn port(case: &Value) -> Value {
+    let input = &case["input"];
+    match case["fn"].as_str().unwrap() {
+        "ah" => {
+            let irk = Irk::from_bytes(hex(input["irk"].as_str().unwrap()));
+            let [a, b, c] = ah(&irk, hex(input["prand"].as_str().unwrap()));
+            Value::from(format!("{a:02x}{b:02x}{c:02x}"))
+        }
+        // 2.1 took the MAC as a string and returned false for anything unparsable.
+        "resolve_rpa" => {
+            let irk = Irk::from_bytes(hex(input["irk"].as_str().unwrap()));
+            Value::from(
+                BdAddr::parse(input["mac"].as_str().unwrap()).is_ok_and(|a| resolves(&irk, a)),
+            )
+        }
+        "parse_irk_hex" => match Irk::parse_hex(input.as_str().unwrap()) {
+            Ok(irk) => {
+                let hex = irk.as_bytes().iter().fold(String::new(), |mut out, b| {
+                    write!(out, "{b:02x}").unwrap();
+                    out
+                });
+                serde_json::json!({ "ok": hex })
+            }
+            Err(_) => serde_json::json!({ "err": "ValueError" }),
+        },
+        other => panic!("fixture function {other} has no port"),
+    }
+}
+
 #[test]
-fn every_fixture_has_fn_input_output() {
-    for (file, min_cases) in [
-        ("rpa.jsonl", 300),
-        ("advdecode.jsonl", 500),
-        ("classifier.jsonl", 2500),
-    ] {
+fn ported_fixtures_match_python_2_1() {
+    let excluded = exclusions();
+    for file in PORTED {
+        let mut compared = 0_usize;
+        for (line, case) in load(file) {
+            if excluded.contains(&((*file).to_owned(), line)) {
+                continue;
+            }
+            assert_eq!(port(&case), case["output"], "{file}:{line}: {case}");
+            compared += 1;
+        }
+        assert!(compared > 0, "{file}: no case compared");
+    }
+}
+
+#[test]
+fn unported_fixtures_keep_their_shape() {
+    for &(file, min_cases) in SHAPE_ONLY {
         let rows = load(file);
         assert!(rows.len() >= min_cases, "{file}: {} cases", rows.len());
-        for row in &rows {
+        for (line, row) in &rows {
             let obj = row.as_object().unwrap();
             assert!(
-                obj.contains_key("fn") && obj.contains_key("input") && obj.contains_key("output")
+                obj.contains_key("fn") && obj.contains_key("input") && obj.contains_key("output"),
+                "{file}:{line}"
             );
         }
     }
@@ -46,9 +147,9 @@ fn every_fixture_has_fn_input_output() {
 #[test]
 fn rpa_fixture_contains_core_spec_vector() {
     let rows = load("rpa.jsonl");
-    let spec = rows
+    let (_, spec) = rows
         .iter()
-        .find(|r| r["fn"] == "ah" && r["input"]["irk"] == "ec0234a357c8ad05341010a60a397d9b")
+        .find(|(_, r)| r["fn"] == "ah" && r["input"]["irk"] == "ec0234a357c8ad05341010a60a397d9b")
         .unwrap();
     assert_eq!(spec["input"]["prand"], "708194");
     assert_eq!(spec["output"], "0dfbaa");

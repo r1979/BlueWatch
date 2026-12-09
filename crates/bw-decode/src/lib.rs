@@ -3,7 +3,11 @@
 //! See `RUST_PORT_PLAN.md` §3 for this crate's role.
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
-// Dev-dependency used only by the integration tests; silences `unused_crate_dependencies`
+pub mod rpa;
+
+// Dev-dependencies used only by the integration tests; silences `unused_crate_dependencies`
 // for the unit-test build of this crate.
 #[cfg(test)]
 use serde_json as _;
+#[cfg(test)]
+use toml as _;

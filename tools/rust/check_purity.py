@@ -18,6 +18,10 @@ Two compiler-checked backstops are also required of every pure crate, and checke
 - `#![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]` in `src/lib.rs`;
 - `clippy.toml` equal to the root clippy.toml followed by tools/rust/pure_clippy.toml
   (disallowed I/O, thread and clock APIs). `just sync-clippy` rewrites it.
+
+And every pure crate with code (any `fn` in `src/`) is used by at least one cargo-fuzz target in
+fuzz/fuzz_targets/ (AGENTS.md B§6.3). This is the coarse form; which parser each target covers
+is left to review.
 """
 import os
 import pathlib
@@ -85,6 +89,14 @@ def main() -> int:
             if crate in PURE:
                 for m in IO_USE.finditer(text):
                     errors.append(f"{src}:{line_of(text, m.start())}: `{m.group()}` in a pure crate")
+    fuzz_sources = "\n".join(
+        COMMENT.sub("", p.read_text()) for p in sorted(pathlib.Path("fuzz/fuzz_targets").glob("*.rs"))
+    )
+    for crate in sorted(PURE):
+        code = "\n".join(COMMENT.sub("", p.read_text()) for p in (root / crate / "src").rglob("*.rs"))
+        ident = crate.replace("-", "_")
+        if re.search(r"\bfn\b", code) and not re.search(rf"\b{ident}::", fuzz_sources):
+            errors.append(f"{crate}: has code but no fuzz target in fuzz/fuzz_targets/ uses `{ident}::`")
     for e in errors:
         print(f"check_purity: {e}", file=sys.stderr)
     return 1 if errors else 0

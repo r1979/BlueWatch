@@ -15,6 +15,7 @@ cargo-fuzz = true
 [workspace]
 
 [dependencies]
+bw-decode = { path = "../crates/bw-decode" }
 bw-model = { path = "../crates/bw-model" }
 libfuzzer-sys = "0.4.13"
 serde_json = "1"
@@ -22,6 +23,13 @@ serde_json = "1"
 [[bin]]
 name = "model_json"
 path = "fuzz_targets/model_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rpa_parse"
+path = "fuzz_targets/rpa_parse.rs"
 test = false
 doc = false
 bench = false
