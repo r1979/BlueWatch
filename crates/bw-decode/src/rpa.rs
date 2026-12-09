@@ -58,6 +58,9 @@ pub enum IrkParseError {
 impl Irk {
     /// Moves 16 key bytes into an `Irk` and wipes the source, so no unwiped copy is left
     /// with the caller.
+    ///
+    /// Pass the caller's own buffer. `&mut { key }` or `&mut [..; 16]` copies into a temporary
+    /// first, so only the temporary is wiped and `key` keeps the secret (fine in tests).
     #[must_use]
     pub fn from_bytes(bytes: &mut [u8; 16]) -> Self {
         let irk = Self(*bytes);

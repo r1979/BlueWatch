@@ -55,15 +55,37 @@ fn exclusions() -> BTreeSet<(String, usize)> {
     };
     let mut out = BTreeSet::new();
     let mut case_counts = std::collections::BTreeMap::new();
-    for e in entries.as_array().unwrap() {
-        let file = e["file"].as_str().unwrap().to_owned();
-        let line = usize::try_from(e["line"].as_integer().unwrap()).unwrap();
+    for (i, e) in entries
+        .as_array()
+        .unwrap_or_else(|| panic!("exclusions.toml: `exclude` must be an array of tables"))
+        .iter()
+        .enumerate()
+    {
+        let field = |key: &str| {
+            e.get(key)
+                .unwrap_or_else(|| panic!("exclusions.toml entry {}: missing `{key}`", i + 1))
+        };
+        let text = |key: &str| {
+            field(key).as_str().unwrap_or_else(|| {
+                panic!("exclusions.toml entry {}: `{key}` must be a string", i + 1)
+            })
+        };
+        let file = text("file").to_owned();
+        let line = field("line")
+            .as_integer()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or_else(|| {
+                panic!(
+                    "exclusions.toml entry {}: `line` must be a positive integer",
+                    i + 1
+                )
+            });
         assert!(
-            !e["issue"].as_str().unwrap().is_empty(),
+            !text("issue").is_empty(),
             "{file}:{line}: exclusion without issue"
         );
         assert!(
-            !e["reason"].as_str().unwrap().is_empty(),
+            !text("reason").is_empty(),
             "{file}:{line}: exclusion without reason"
         );
         assert!(
@@ -123,7 +145,9 @@ fn port(case: &Value, at: &str) -> Value {
 
 #[test]
 fn ported_fixtures_match_python_2_1() {
+    const SHOWN: usize = 10;
     let excluded = exclusions();
+    let mut mismatches = Vec::new();
     for file in PORTED {
         let mut compared = 0_usize;
         for (line, case) in load(file) {
@@ -131,11 +155,30 @@ fn ported_fixtures_match_python_2_1() {
                 continue;
             }
             let at = format!("{file}:{line}");
-            assert_eq!(port(&case, &at), case["output"], "{at}: {case}");
+            let got = port(&case, &at);
+            if got != case["output"] {
+                mismatches.push(format!(
+                    "{at}: port gave {got}, 2.1 gave {}",
+                    case["output"]
+                ));
+            }
             compared += 1;
         }
         assert!(compared > 0, "{file}: no case compared");
     }
+    // Every mismatch is counted, so a port's whole diff is visible in one run.
+    assert!(
+        mismatches.is_empty(),
+        "{} case(s) differ from 2.1; first {}:\n{}",
+        mismatches.len(),
+        SHOWN.min(mismatches.len()),
+        mismatches
+            .iter()
+            .take(SHOWN)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
 }
 
 #[test]

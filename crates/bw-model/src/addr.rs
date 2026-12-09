@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// Serializes as that canonical text, upper case with colons; deserializing accepts anything
 /// [`BdAddr::parse`] accepts.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct BdAddr([u8; 6]);
 
@@ -57,6 +57,15 @@ impl BdAddr {
     pub const fn is_rpa(self) -> bool {
         let [msb, ..] = self.0;
         msb >> 6 == 0b01
+    }
+}
+
+/// `BdAddr(74:18:8B:03:B7:B1)`. The full address is printed on purpose (decided for
+/// readable logs and test failures); log sites that must not keep it are responsible for
+/// leaving it out.
+impl fmt::Debug for BdAddr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "BdAddr({self})")
     }
 }
 
@@ -148,6 +157,7 @@ mod tests {
     #[test]
     fn displays_canonically() {
         assert_eq!(ADDR.to_string(), "74:18:8B:03:B7:B1");
+        assert_eq!(format!("{ADDR:?}"), "BdAddr(74:18:8B:03:B7:B1)");
     }
 
     #[test]
