@@ -1,8 +1,9 @@
 //! Parses untrusted text as an IRK and as a Bluetooth address, and resolves the pair.
-//! Must never panic; a parsed value must survive a text round trip.
+//! Must never panic; parsed values must survive a text round trip.
 #![no_main]
 
-use bw_decode::rpa::{BdAddr, Irk, resolves};
+use bw_decode::rpa::{Irk, resolves};
+use bw_model::BdAddr;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
@@ -14,11 +15,21 @@ fuzz_target!(|data: &[u8]| {
     let irk = Irk::parse_hex(irk_text);
     let addr = BdAddr::parse(addr_text);
     if let Ok(k) = &irk {
-        let hex: String = k.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(Irk::parse_hex(&hex).as_ref(), Ok(k), "IRK hex round trip");
+        assert_eq!(
+            Irk::parse_hex(&k.to_hex()).as_ref(),
+            Ok(k),
+            "IRK hex round trip"
+        );
+    }
+    if let Ok(a) = addr {
+        assert_eq!(
+            BdAddr::parse(&a.to_string()),
+            Ok(a),
+            "address text round trip"
+        );
     }
     if let (Ok(k), Ok(a)) = (&irk, addr) {
-        // Only the result's consistency matters here; parity is checked against 2.1 in tests.
+        // Only consistency matters here; parity with 2.1 is checked in the golden test.
         if resolves(k, a) {
             assert!(a.is_rpa(), "a non-RPA resolved");
         }

@@ -16,12 +16,14 @@
 // Dependencies of the library or of other test targets; unused in this one.
 use aes as _;
 use proptest as _;
+use subtle as _;
 use thiserror as _;
+use zeroize as _;
 
-use bw_decode::rpa::{BdAddr, Irk, ah, resolves};
+use bw_decode::rpa::{Irk, ah, resolves};
+use bw_model::BdAddr;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::fmt::Write;
 use std::fs;
 use std::path::PathBuf;
 
@@ -75,41 +77,42 @@ fn exclusions() -> BTreeSet<(String, usize)> {
     out
 }
 
-fn hex<const N: usize>(s: &str) -> [u8; N] {
-    let bytes: Vec<u8> = (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
-        .collect();
-    bytes.try_into().unwrap()
+/// Decodes a fixture's hex field; `at` names the case (`file:line`) in the panic message.
+fn hex<const N: usize>(s: &str, at: &str) -> [u8; N] {
+    assert!(
+        s.len() == 2 * N && s.is_ascii(),
+        "{at}: expected {N} bytes of hex, got {s:?}"
+    );
+    let mut out = [0_u8; N];
+    for (byte, pair) in out.iter_mut().zip(s.as_bytes().chunks_exact(2)) {
+        let pair = std::str::from_utf8(pair).unwrap();
+        *byte = u8::from_str_radix(pair, 16)
+            .unwrap_or_else(|e| panic!("{at}: {pair:?} is not hex: {e}"));
+    }
+    out
 }
 
 /// The Rust port's answer for one 2.1 case, in the fixture's output encoding.
-fn port(case: &Value) -> Value {
+fn port(case: &Value, at: &str) -> Value {
     let input = &case["input"];
     match case["fn"].as_str().unwrap() {
         "ah" => {
-            let irk = Irk::from_bytes(hex(input["irk"].as_str().unwrap()));
-            let [a, b, c] = ah(&irk, hex(input["prand"].as_str().unwrap()));
+            let irk = Irk::from_bytes(hex(input["irk"].as_str().unwrap(), at));
+            let [a, b, c] = ah(&irk, hex(input["prand"].as_str().unwrap(), at));
             Value::from(format!("{a:02x}{b:02x}{c:02x}"))
         }
         // 2.1 took the MAC as a string and returned false for anything unparsable.
         "resolve_rpa" => {
-            let irk = Irk::from_bytes(hex(input["irk"].as_str().unwrap()));
+            let irk = Irk::from_bytes(hex(input["irk"].as_str().unwrap(), at));
             Value::from(
                 BdAddr::parse(input["mac"].as_str().unwrap()).is_ok_and(|a| resolves(&irk, a)),
             )
         }
         "parse_irk_hex" => match Irk::parse_hex(input.as_str().unwrap()) {
-            Ok(irk) => {
-                let hex = irk.as_bytes().iter().fold(String::new(), |mut out, b| {
-                    write!(out, "{b:02x}").unwrap();
-                    out
-                });
-                serde_json::json!({ "ok": hex })
-            }
+            Ok(irk) => serde_json::json!({ "ok": irk.to_hex().as_str() }),
             Err(_) => serde_json::json!({ "err": "ValueError" }),
         },
-        other => panic!("fixture function {other} has no port"),
+        other => panic!("{at}: fixture function {other} has no port"),
     }
 }
 
@@ -122,7 +125,8 @@ fn ported_fixtures_match_python_2_1() {
             if excluded.contains(&((*file).to_owned(), line)) {
                 continue;
             }
-            assert_eq!(port(&case), case["output"], "{file}:{line}: {case}");
+            let at = format!("{file}:{line}");
+            assert_eq!(port(&case, &at), case["output"], "{at}: {case}");
             compared += 1;
         }
         assert!(compared > 0, "{file}: no case compared");
