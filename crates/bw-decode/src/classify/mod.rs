@@ -25,7 +25,7 @@ use std::sync::LazyLock;
 use bw_model::{Confidence, DeviceType};
 use regex::Regex;
 
-use crate::py::short_uuid;
+use crate::py::{int_hex, short_uuid};
 use crate::py::{int16_bit1 as py_int16_bit1, strip as py_strip};
 use tables as t;
 
@@ -207,34 +207,35 @@ fn norm_uuid(u: &str) -> String {
     u.to_lowercase().replace('-', "")
 }
 
-/// 2.1 `_short_uuid`: the 16-bit value of a `xxxx` or full SIG-base UUID string.
+/// 2.1 `_short_uuid`: `int(x, 16)` of a `xxxx` or full SIG-base UUID string, where `x` is
+/// code points 4..8. "0000" and the tail are ASCII, so those code points are the bytes between.
 fn classifier_short_uuid(u: &str) -> Option<u16> {
+    const TAIL: &str = "-0000-1000-8000-00805f9b34fb";
     let u = u.to_lowercase();
     let digits = match u.chars().count() {
         4 => u.as_str(),
-        36 if u.starts_with("0000") && u.ends_with("-0000-1000-8000-00805f9b34fb") => {
-            u.get(4..8)?
+        36 if u.starts_with("0000") && u.ends_with(TAIL) => {
+            u.get(4..u.len().checked_sub(TAIL.len())?)?
         }
         _ => return None,
     };
-    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    u16::from_str_radix(digits, 16).ok()
+    u16::try_from(int_hex(digits)?).ok()
 }
 
-/// 2.1 `sigtypes._short`: like `classifier_short_uuid`, after removing dashes.
+/// 2.1 `sigtypes._short`: like `classifier_short_uuid`, after removing dashes. 2.1 raises an
+/// uncaught `ValueError` on a SIG-base key whose short part is not hex; here it has no short
+/// form (docs/dev/follow-ups.md).
 fn sig_short(u: &str) -> Option<u16> {
+    const TAIL: &str = "00001000800000805f9b34fb";
     let s = norm_uuid(u);
     let digits = match s.chars().count() {
         4 => s.as_str(),
-        32 if s.starts_with("0000") && s.ends_with("00001000800000805f9b34fb") => s.get(4..8)?,
+        32 if s.starts_with("0000") && s.ends_with(TAIL) => {
+            s.get(4..s.len().checked_sub(TAIL.len())?)?
+        }
         _ => return None,
     };
-    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    u16::from_str_radix(digits, 16).ok()
+    u16::try_from(int_hex(digits)?).ok()
 }
 
 /// Apple Continuity TLVs; a zero length or an overrun ends the walk.
@@ -1140,10 +1141,35 @@ fn classify_by_name(name: &str) -> Option<Classification> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ALL_REGEXES, CATALOG_NAME_RULES, ClassifyInput, classify_device_detail, is_randomized_mac,
-        py_int16_bit1, t, walk_apple_tlvs,
+        ALL_REGEXES, CATALOG_NAME_RULES, ClassifyInput, classifier_short_uuid,
+        classify_device_detail, is_randomized_mac, py_int16_bit1, sig_short, t, walk_apple_tlvs,
     };
     use bw_model::{Confidence, DeviceType};
+
+    #[test]
+    fn short_uuids_follow_python_int_and_slicing() {
+        // 2.1 `_short_uuid` / `sigtypes._short` on the same strings: `int(x, 16)` on code points 4..8.
+        let base = "-0000-1000-8000-00805f9b34fb";
+        assert_eq!(
+            classifier_short_uuid(&format!("0000\u{663}\u{660}\u{668}\u{661}{base}")),
+            Some(0x3081)
+        );
+        assert_eq!(
+            classifier_short_uuid("\u{663}\u{660}\u{668}\u{661}"),
+            Some(0x3081)
+        );
+        assert_eq!(
+            classifier_short_uuid(&format!("0000 308{base}")),
+            Some(0x308)
+        );
+        assert_eq!(classifier_short_uuid("0x30"), Some(0x30));
+        assert_eq!(classifier_short_uuid("zzzz"), None);
+        assert_eq!(
+            sig_short("0000\u{661}\u{668}\u{660}\u{662}00001000800000805f9b34fb"),
+            Some(0x1802)
+        );
+        assert_eq!(sig_short("0x30"), Some(0x30));
+    }
 
     #[test]
     fn every_regex_compiles() {

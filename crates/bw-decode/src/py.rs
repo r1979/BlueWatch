@@ -96,17 +96,17 @@ pub(crate) fn int_hex(s: &str) -> Option<u32> {
 /// full Bluetooth base UUID `"0000xxxx-0000-1000-8000-00805f9b34fb"`, any case, with `-`
 /// anywhere ignored.
 pub(crate) fn short_uuid(key: &str) -> Option<u32> {
+    const BASE_TAIL: &str = "00001000800000805f9b34fb";
     let h: String = key.to_lowercase().chars().filter(|c| *c != '-').collect();
-    let len = h.chars().count();
-    let short = if len == 4 {
-        h.as_str()
-    } else if (len == 8 || len == 32)
-        && h.starts_with("0000")
-        && (len == 8 || h.ends_with("00001000800000805f9b34fb"))
-    {
-        h.get(4..8)?
-    } else {
-        return None;
+    // 2.1 takes code points 4..8; the "0000" before them and the base tail after are ASCII,
+    // so those code points are the bytes between the two.
+    let short = match h.chars().count() {
+        4 => h.as_str(),
+        8 if h.starts_with("0000") => h.get(4..)?,
+        32 if h.starts_with("0000") && h.ends_with(BASE_TAIL) => {
+            h.get(4..h.len().checked_sub(BASE_TAIL.len())?)?
+        }
+        _ => return None,
     };
     int_hex(short)
 }
@@ -286,6 +286,14 @@ fn b64_value(b: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{int_hex, int_le, is_decimal, is_space, short_uuid};
+
+    #[test]
+    fn short_uuid_slices_code_points_not_bytes() {
+        // 2.1 slices the string, so non-ASCII digits in the short part still count (0x1234).
+        let key = "0000\u{661}\u{662}\u{663}\u{664}-0000-1000-8000-00805f9b34fb";
+        assert_eq!(short_uuid(key), Some(0x1234));
+        assert_eq!(short_uuid("0000\u{661}\u{662}\u{663}\u{664}"), Some(0x1234));
+    }
 
     #[test]
     fn int_hex_follows_python() {

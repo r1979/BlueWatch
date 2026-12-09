@@ -20,6 +20,8 @@ items from here when their trigger arrives; remove an item in the same commit th
 
 | Item | Trigger |
 | ---- | ------- |
+| 2.1 defect to list in plan §11: `sigtypes._short` raises `ValueError` (uncaught) for a SIG-base service key with a non-hex short part (`0000zzzz-0000-1000-8000-00805f9b34fb`), crashing `classify_device_detail`; the port gives the key no short form | next plan revision |
+| Pin the exporter's Python: `mesh.jsonl` depends on the interpreter's Unicode version (`str.isprintable`); regenerating with Python 3.12 (Unicode 15.0) changes cases the committed file was made with a newer Python | next fixture regeneration |
 | Port `classifier`, moving it into `PORTED` in the golden test (extend its corpus first, as for advdecode) | next decoder work (largest parity risk) |
 | One end-to-end slice (adapter trait + fake → bw-decode → bw-store) to exercise dependency, purity and async rules on real code | first adapter/store work |
 | Redacted form for `BdAddr` in logs (e.g. `addr.redacted()`); `Debug` stays full by decision | before `tracing` lands |
