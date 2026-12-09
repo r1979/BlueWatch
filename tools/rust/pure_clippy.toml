@@ -1,0 +1,31 @@
+# Appended to the root clippy.toml to form crates/<pure crate>/clippy.toml (check_purity.py
+# keeps them in sync; `just sync-clippy` rewrites them). Compiler-checked backstop for the
+# text scan: pure crates take bytes and an injected clock, and do no I/O (AGENTS.md B§3.3).
+disallowed-methods = [
+  { path = "std::time::SystemTime::now", reason = "pure crate: inject the clock" },
+  { path = "std::time::Instant::now", reason = "pure crate: inject the clock" },
+  { path = "std::thread::spawn", reason = "pure crate: no threads" },
+  { path = "std::thread::sleep", reason = "pure crate: no threads" },
+  { path = "std::env::var", reason = "pure crate: config arrives typed" },
+  { path = "std::env::var_os", reason = "pure crate: config arrives typed" },
+  { path = "std::env::vars", reason = "pure crate: config arrives typed" },
+  { path = "std::env::args", reason = "pure crate: config arrives typed" },
+  { path = "std::fs::read", reason = "pure crate: no filesystem" },
+  { path = "std::fs::read_to_string", reason = "pure crate: no filesystem" },
+  { path = "std::fs::write", reason = "pure crate: no filesystem" },
+  { path = "std::fs::read_dir", reason = "pure crate: no filesystem" },
+  { path = "std::fs::create_dir_all", reason = "pure crate: no filesystem" },
+  { path = "std::fs::remove_file", reason = "pure crate: no filesystem" },
+  { path = "std::fs::metadata", reason = "pure crate: no filesystem" },
+]
+disallowed-types = [
+  { path = "std::fs::File", reason = "pure crate: no filesystem" },
+  { path = "std::fs::OpenOptions", reason = "pure crate: no filesystem" },
+  { path = "std::net::TcpStream", reason = "pure crate: no network" },
+  { path = "std::net::TcpListener", reason = "pure crate: no network" },
+  { path = "std::net::UdpSocket", reason = "pure crate: no network" },
+  { path = "std::process::Command", reason = "pure crate: no processes" },
+  { path = "std::thread::Thread", reason = "pure crate: no threads" },
+  { path = "std::time::SystemTime", reason = "pure crate: use bw_model::UtcMs" },
+  { path = "std::time::Instant", reason = "pure crate: inject the clock" },
+]

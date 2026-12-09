@@ -81,11 +81,8 @@ impl DurationMs {
 }
 
 impl UtcMs {
-    /// The Unix epoch, `1970-01-01T00:00:00.000Z`; also the smallest valid instant.
-    pub const EPOCH: Self = Self(0);
-
-    /// The smallest valid instant, `1970-01-01T00:00:00.000Z`.
-    pub const MIN: Self = Self::EPOCH;
+    /// The smallest valid instant, the Unix epoch `1970-01-01T00:00:00.000Z`.
+    pub const MIN: Self = Self(0);
 
     /// The largest valid instant, `9999-12-31T23:59:59.999Z`.
     pub const MAX: Self = Self(253_402_300_799_999);
@@ -121,6 +118,10 @@ impl UtcMs {
     /// Cannot overflow: both instants lie in `0 ..= MAX` (ADR-028), so the difference is within
     /// `-MAX ..= MAX`, far inside `i64`.
     #[must_use]
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "both operands are in 0..=MAX (ADR-028), so the difference cannot overflow"
+    )]
     pub const fn duration_since(self, earlier: Self) -> DurationMs {
         DurationMs(self.0 - earlier.0)
     }
@@ -167,9 +168,8 @@ mod tests {
     }
 
     #[test]
-    fn epoch_is_zero() {
-        assert_eq!(UtcMs::EPOCH.as_millis(), 0);
-        assert_eq!(UtcMs::MIN, UtcMs::EPOCH);
+    fn min_is_the_epoch() {
+        assert_eq!(UtcMs::MIN.as_millis(), 0);
         assert_eq!(DurationMs::default(), DurationMs::ZERO);
     }
 

@@ -12,12 +12,21 @@ Roles come from tools/rust/crates.toml.
 
 A text scan, not a type check: it reads every `.rs` file under the crate's `src/` (comments
 stripped) and the crate's `[dependencies]`. It cannot see through macros or re-exports; the
-dependency direction check (check_deps.py) covers internal crates. Run from the repo root.
+dependency direction check (check_deps.py) covers internal crates.
+
+Two compiler-checked backstops are also required of every pure crate, and checked here:
+- `#![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]` in `src/lib.rs`;
+- `clippy.toml` equal to the root clippy.toml followed by tools/rust/pure_clippy.toml
+  (disallowed I/O, thread and clock APIs). `just sync-clippy` rewrites it.
 """
+import os
 import pathlib
 import re
 import sys
 import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+os.chdir(ROOT)
 
 CRATES = tomllib.loads(pathlib.Path("tools/rust/crates.toml").read_text())["crates"]
 PURE = {n for n, c in CRATES.items() if c["role"] == "pure"}
@@ -32,6 +41,17 @@ IO_USE = re.compile(
     r"|\b(?:tokio|async_std|smol|mio|reqwest|rusqlite)::"
 )
 IO_DEPS = {"tokio", "async-std", "smol", "mio", "reqwest", "rusqlite", "hyper", "axum"}
+
+PARSER_LINTS = re.compile(
+    r"#!\[deny\((?=[^\]]*\bclippy::indexing_slicing\b)(?=[^\]]*\bclippy::arithmetic_side_effects\b)[^\]]*\)\]"
+)
+
+
+def pure_clippy_toml() -> str:
+    """The clippy.toml every pure crate must carry."""
+    root = pathlib.Path("clippy.toml").read_text()
+    return root.rstrip("\n") + "\n\n" + pathlib.Path("tools/rust/pure_clippy.toml").read_text()
+
 
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
@@ -49,6 +69,12 @@ def main() -> int:
             errors.append(f"{crate}: in crates.toml but crates/{crate} does not exist")
             continue
         if crate in PURE:
+            lib = root / crate / "src" / "lib.rs"
+            if not PARSER_LINTS.search(lib.read_text()):
+                errors.append(f"{lib}: pure crate must deny clippy::indexing_slicing and clippy::arithmetic_side_effects")
+            clippy = root / crate / "clippy.toml"
+            if not clippy.is_file() or clippy.read_text() != pure_clippy_toml():
+                errors.append(f"{clippy}: missing or out of date; run `just sync-clippy`")
             deps = tomllib.loads(manifest.read_text()).get("dependencies", {})
             errors += [f"{manifest}: I/O dependency `{d}` in a pure crate" for d in sorted(IO_DEPS & deps.keys())]
         for src in sorted((root / crate / "src").rglob("*.rs")):
@@ -64,5 +90,12 @@ def main() -> int:
     return 1 if errors else 0
 
 
+def sync_clippy() -> int:
+    """Write the clippy.toml of every pure crate."""
+    for crate in sorted(PURE):
+        (pathlib.Path("crates") / crate / "clippy.toml").write_text(pure_clippy_toml())
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(sync_clippy() if sys.argv[1:] == ["--sync-clippy"] else main())

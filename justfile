@@ -45,6 +45,10 @@ targets:
         cargo check --workspace --all-targets --all-features --locked --target $t; \
     done
 
+# Rewrite crates/<pure crate>/clippy.toml from clippy.toml + tools/rust/pure_clippy.toml.
+sync-clippy:
+    python3 tools/rust/check_purity.py --sync-clippy
+
 test:
     cargo nextest run --workspace --all-features --locked
     cargo test --workspace --all-features --doc --locked

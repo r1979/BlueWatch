@@ -2,14 +2,14 @@
 """Enforce per-crate line-coverage floors from an llvm-cov JSON summary.
 
 Usage: check_coverage.py <llvm-cov summary.json>
-Floors live in tools/rust/coverage_floors.toml. Run from the repository root.
+Floors live in tools/rust/coverage_floors.toml. Works from any directory.
 """
 import json
 import pathlib
 import sys
 import tomllib
 
-root = pathlib.Path.cwd().resolve()
+root = pathlib.Path(__file__).resolve().parents[2]
 floors = tomllib.loads((root / "tools/rust/coverage_floors.toml").read_text())["floors"]
 report = json.loads(pathlib.Path(sys.argv[1]).read_text())
 
