@@ -444,6 +444,133 @@ async def run_sighting_scenario(db, n: int, rng: random.Random) -> dict:
     return {"scenario": n, "addresses": sorted(set(macs)), "steps": steps}
 
 
+LIST_SCENARIOS = 60
+FILTERS = ["all", "watched", "phone", "laptop", "audio", "smart", "unknown"]
+SORTS = ["class", "mac", "vendor", "identifier", "sightings", "last_seen", "first_seen", "rssi", "group"]
+
+
+def search_text(rng: random.Random, words: list[str]) -> str:
+    """A fragment of a name, vendor or address, without LIKE wildcards (plan §11 D10)."""
+    w = rng.choice(words).replace("%", "").replace("_", "")
+    if not w:
+        return "a"
+    i = rng.randrange(len(w))
+    return w[i:i + rng.randrange(1, 5)]
+
+
+async def run_list_scenario(db, n: int, pool: dict, rng: random.Random) -> dict:
+    """A populated database, then every list query with random filters and sorts."""
+    groups = [f"group{i}" for i in range(rng.randrange(0, 4))]
+    for g in groups:
+        await db.create_group(g)
+    t = START_MS + n * 86_400_000
+    macs = []
+    setup = []
+    for _ in range(rng.randrange(8, 30)):
+        t += rng.choice([1_000, 60_000, 900_000, 3_600_000, 86_400_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        if not macs or rng.random() < 0.6:
+            macs.append(random_mac(rng, rng.random() < 0.4))
+        mac = rng.choice(macs)
+        obs = {
+            "address": mac,
+            "vendor": rng.choice(pool["vendors"] + ["Apple, Inc."]) if rng.random() < 0.3 else None,
+            "name": rng.choice(pool["names"] + ["Apple Watch"]) if rng.random() < 0.5 else None,
+            "rssi": rng.randrange(-100, -30) if rng.random() < 0.8 else None,
+            "radio": rng.choice(["ble", "ble", "classic", "lan"]),
+            "manufacturer_data": rng.choice(pool["mfg"]) if rng.random() < 0.5 else [],
+        }
+        await db.upsert_device(mac, vendor=obs["vendor"], friendly_name=obs["name"], rssi=obs["rssi"],
+                               bt_type=obs["radio"],
+                               manufacturer_data={k: bytes.fromhex(v) for k, v in obs["manufacturer_data"]} or None)
+        setup.append({"t": t, "op": "upsert", **obs})
+        r = rng.random()
+        if r < 0.1:
+            await db.set_watched(mac, True)
+            setup.append({"op": "watched", "address": mac})
+        elif r < 0.17:
+            await db.set_ignored(mac, True)
+            setup.append({"op": "ignored", "address": mac})
+        elif r < 0.27 and groups:
+            g = rng.randrange(1, len(groups) + 1)
+            await db.set_device_group(mac, g)
+            setup.append({"op": "group", "address": mac, "group": g})
+        elif r < 0.33:
+            ty = rng.choice(["phone", "laptop", "speaker", "unknown"])
+            await db.set_device_type(mac, ty)
+            setup.append({"op": "type", "address": mac, "value": ty})
+        elif r < 0.38 and len(macs) > 1:
+            group = rng.sample(macs, 2)
+            await db.merge_devices_into_identity(group, "Merged")
+            setup.append({"op": "merge", "addresses": group})
+        elif r < 0.42:
+            await db.set_device_notify(mac, "arrive", "always")
+            setup.append({"op": "notify", "address": mac})
+
+    q_now = t + 500
+    Clock.now = datetime.fromtimestamp(q_now / 1000)
+    words = [m for m in macs] + [w for w in pool["names"][:50]] + ["Apple", "app", "BC:"]
+    queries = []
+    for _ in range(rng.randrange(10, 25)):
+        q = {
+            "include_ignored": rng.random() < 0.7,
+            "filter": rng.choice(FILTERS) if rng.random() < 0.4 else "all",
+            "search": search_text(rng, words) if rng.random() < 0.3 else None,
+            "sort": rng.choice(SORTS),
+            "direction": rng.choice(["asc", "desc"]),
+            "exclude_randomized": rng.random() < 0.3,
+            "group_ids": rng.sample(range(1, len(groups) + 1), rng.randrange(len(groups) + 1)) if groups and rng.random() < 0.3 else None,
+            "show_all": rng.random() < 0.4,
+            "hide_classified": rng.random() < 0.15,
+            "hide_grouped": rng.random() < 0.15,
+            "active_within_seconds": rng.choice([None] * 6 + [60, 3600, 86400]),
+            "first_seen_filter": rng.choice([None] * 6 + ["6h", "24h", "7d", "30d"]),
+            "hide_nameless": rng.random() < 0.2,
+            "hide_apple": rng.random() < 0.2,
+            "page": rng.choice([1, 1, 1, 2, 3]),
+            "page_size": rng.choice([1, 5, 50, 50]),
+        }
+        rename = {"filter": "device_filter", "sort": "sort_column", "direction": "sort_direction"}
+        page, total = await db.get_devices_page(**{rename.get(k, k): v for k, v in q.items()})
+        q["result"] = [[d.mac, d.last_rssi] for d in page]
+        q["total"] = total
+        export = await db.get_devices_export(q["include_ignored"], q["filter"], q["search"],
+                                             q["sort"], q["direction"], q["exclude_randomized"])
+        q["export"] = [d.mac for d in export]
+        queries.append(q)
+
+    lists = {
+        "all": [d.mac for d in await db.get_all_devices(True)],
+        "all_unignored": [d.mac for d in await db.get_all_devices(False)],
+        "watched": [d.mac for d in await db.get_watched_devices()],
+        "by_group": {str(g): [d.mac for d in await db.get_devices_by_group(g)] for g in range(1, len(groups) + 1)},
+        "identity": [d.mac for d in await db.get_identity_members(1)],
+        "notify": sorted(d.mac for d in await db.get_devices_with_notify_override()),
+    }
+    searches = []
+    for _ in range(6):
+        text = search_text(rng, words) if rng.random() < 0.6 else None
+        lo = q_now - rng.choice([3_600_000, 86_400_000, 30 * 86_400_000]) if rng.random() < 0.5 else None
+        hi = q_now - rng.choice([0, 60_000, 3_600_000]) if rng.random() < 0.3 else None
+        hits = await db.search_devices(
+            text, datetime.fromtimestamp(lo / 1000) if lo else None, datetime.fromtimestamp(hi / 1000) if hi else None)
+        if lo or hi:
+            # 2.1 leaves ties in sighting count unordered (plan §11 D11): pin them to address.
+            hits = sorted(hits, key=lambda h: (-h["range_sightings"], h["mac"]))
+        searches.append({"text": text, "from": lo, "to": hi, "result": [
+            [h["mac"], h["range_sightings"],
+             iso_ms(h["range_first"]) if h["range_first"] else None,
+             iso_ms(h["range_last"]) if h["range_last"] else None] for h in hits]})
+    priority = []
+    for types in ([], ["phone"], ["unknown", "speaker", "audio"]):
+        minutes = rng.choice([1, 60, 100_000])
+        limit = rng.choice([2, 25])
+        got = await db.get_priority_devices(tuple(types), minutes=minutes, limit=limit)
+        priority.append({"types": types, "minutes": minutes, "limit_used": limit, "result": [d.mac for d in got]})
+    return {"scenario": n, "groups": groups, "setup": setup, "now": q_now, "queries": queries,
+            "lists": lists, "searches": searches, "priority": priority}
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -476,6 +603,15 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_sighting_scenario(db, n, rng), sort_keys=True))
     (OUT / "store_sightings.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 3)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in range(LIST_SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"l{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_list_scenario(db, n, pool, rng), sort_keys=True))
+    (OUT / "store_lists.jsonl").write_text("\n".join(lines) + "\n")
 
 
 asyncio.run(main())

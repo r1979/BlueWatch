@@ -645,6 +645,8 @@ Python is not patched. Parity tests exclude these explicitly.
 | D7 | the same IRK can be added twice, under two labels (the newest label wins) | `db.py:add_irk_key` | refused (`DuplicateIrk`), by a keyed tag |
 | D8 | a merge or unmerge by hand keeps the old `identity_link_method` (an IRK-linked address merged by hand still reads "irk") | `db.py:merge_devices_into_identity`, `unmerge_device` | cleared: the link is by hand; the store exporter pins 2.1 to that |
 | D9 | a blank vendor, name or type set by hand is stored as `""` | `db.py:set_device_vendor` and setters | stored as NULL |
+| D10 | device search text goes into `LIKE` unescaped, so `%` and `_` act as wildcards | `db.py:_build_device_query_filters`, `search_devices` | matched literally (`ESCAPE`) |
+| D11 | `search_devices` over a time range leaves devices with equal sighting counts in no defined order | `db.py:search_devices` | ties by address; the store exporter pins 2.1 to that |
 
 ---
 

@@ -14,7 +14,9 @@ use zeroize as _;
 
 use bw_decode::rpa::Irk;
 use bw_model::UtcMs;
-use bw_store::{DbKey, Error, NotifyEvent, NotifyOverride, Observation, Options, Result, Store};
+use bw_store::{
+    DbKey, DeviceQuery, Error, NotifyEvent, NotifyOverride, Observation, Options, Result, Store,
+};
 use rusqlite::params;
 
 fn key(b: u8) -> DbKey {
@@ -268,5 +270,36 @@ fn sighting_buckets_check_bounds() -> Result<()> {
     assert_eq!(s.last_rssi(a)?, None);
     assert_eq!(s.last_rssi("nobody")?, None);
     assert!(s.sightings("nobody", UtcMs::EPOCH)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn device_search_takes_wildcards_literally_and_pages_clamp() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("l.db"), &key(8), Options::default())?;
+    for (a, name) in [
+        ("00:11:22:33:44:01", "100% cotton"),
+        ("00:11:22:33:44:02", "1000 watts"),
+    ] {
+        let obs = Observation {
+            address: a.into(),
+            name: Some(name.into()),
+            ..Observation::default()
+        };
+        s.upsert_device(obs, UtcMs::from_millis(1))?;
+    }
+    let q = DeviceQuery {
+        search: Some("0%".into()),
+        ..DeviceQuery::default()
+    };
+    let (rows, total) = s.devices_page(&q, 0, 0, UtcMs::from_millis(2))?;
+    assert_eq!((rows.len(), total), (1, 1));
+    assert_eq!(
+        rows.first().map(|r| r.device.address.as_str()),
+        Some("00:11:22:33:44:01")
+    );
+    assert_eq!(s.search_devices(Some("0_"), None, None)?.len(), 0);
+    let (rows, total) = s.devices_page(&DeviceQuery::default(), 9, 1, UtcMs::from_millis(2))?;
+    assert_eq!((rows.len(), total), (0, 2));
     Ok(())
 }

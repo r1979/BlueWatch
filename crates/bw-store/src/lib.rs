@@ -7,6 +7,7 @@
 #![warn(missing_docs)]
 
 mod device_edit;
+mod device_list;
 mod devices;
 mod irk;
 mod key;
@@ -23,6 +24,9 @@ use r2d2_sqlite::SqliteConnectionManager;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
 pub use device_edit::{NotifyEvent, NotifyOverride};
+pub use device_list::{
+    DeviceQuery, ListedDevice, MAX_PAGE_SIZE, SearchHit, SortColumn, TypeFilter,
+};
 pub use devices::Observation;
 pub use irk::IrkEntry;
 pub use key::{DbKey, KEY_LEN, KeyProvider, KeyfileProvider};
