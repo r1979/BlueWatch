@@ -691,6 +691,86 @@ async def run_group_scenario(db, n: int, rng: random.Random) -> dict:
     return {"scenario": n, "addresses": macs, "steps": steps}
 
 
+ALERT_SCENARIOS = 60
+ALERT_TYPES = ["drone", "flipper", "attack", "tracker", "phone"]
+
+
+def alert_json(a: dict) -> list:
+    return [a["id"], a["mac"], a.get("reason"), iso_ms(a["first_seen"]), iso_ms(a["last_seen"]),
+            a.get("type", a.get("device_type")), a.get("friendly_name"), a.get("vendor")]
+
+
+async def run_alert_scenario(db, n: int, pool: dict, rng: random.Random) -> dict:
+    """Devices heard, retyped, watched and ignored; alerts recorded, dismissed and cleaned
+    up; crowd buckets stored and read back."""
+    t = START_MS + n * 86_400_000
+    start = t
+    macs = [random_mac(rng, rng.random() < 0.3) for _ in range(rng.randrange(3, 10))]
+    steps = []
+    for _ in range(rng.randrange(20, 60)):
+        t += rng.choice([1_000, 20_000, 60_000, 400_000, 3_600_000])
+        Clock.now = datetime.fromtimestamp(t / 1000)
+        mac = rng.choice(macs)
+        r = rng.random()
+        step = {"t": t}
+        if r < 0.45:
+            name = rng.choice(pool["names"]) if rng.random() < 0.5 else None
+            rssi = rng.randrange(-100, -30)
+            await db.upsert_device(mac, friendly_name=name, rssi=rssi)
+            step.update({"op": "upsert", "address": mac, "name": name, "rssi": rssi})
+        elif r < 0.55:
+            ty = rng.choice(ALERT_TYPES + [None])
+            await db.set_device_type(mac, ty)
+            step.update({"op": "type", "address": mac, "value": ty})
+        elif r < 0.62:
+            c = rng.choice(["low", "medium", "high", None])
+            await db.set_device_confidence(mac, c)
+            step.update({"op": "confidence", "address": mac, "value": c})
+        elif r < 0.67:
+            v = rng.random() < 0.7
+            await db.set_watched(mac, v)
+            step.update({"op": "watched", "address": mac, "value": v})
+        elif r < 0.7:
+            v = rng.random() < 0.5
+            await db.set_ignored(mac, v)
+            step.update({"op": "ignored", "address": mac, "value": v})
+        elif r < 0.85:
+            types = rng.sample(ALERT_TYPES, rng.choice([0, 2, 3, 4, 5]))
+            regap = rng.choice([1, 5, 30])
+            active = rng.choice([45, 7200, 86400])
+            conf = rng.choice(["low", "medium", "high"])
+            created = await db.record_type_alerts(types, regap, active, conf)
+            step.update({"op": "record", "types": types, "regap": regap, "active": active,
+                         "min_confidence": conf, "created": created})
+        elif r < 0.93:
+            opened = await db.get_open_type_alerts(50)
+            aid = rng.choice(opened)["id"] if opened and rng.random() < 0.7 else None
+            count = await db.dismiss_type_alert(aid)
+            step.update({"op": "dismiss", "id": aid, "count": count})
+        elif r < 0.96:
+            days = rng.choice([0, 1])
+            Clock.now = datetime.fromtimestamp((t + days * 3_600_000) / 1000)
+            count = await db.cleanup_type_alerts(days)
+            step.update({"op": "cleanup", "days": days, "count": count})
+        else:
+            minutes = rng.choice([1, 5, 10])
+            b = t - t % (minutes * 60_000)
+            counts = {"people": rng.randrange(0, 9), "devices": rng.randrange(0, 20), "addresses": rng.randrange(0, 40)}
+            await db.save_crowd_bucket(minutes, datetime.fromtimestamp(b / 1000), counts)
+            last = await db.get_last_crowd_bucket(minutes)
+            got = await db.get_crowd_buckets(minutes, datetime.fromtimestamp(start / 1000))
+            step.update({"op": "crowd", "minutes": minutes, "bucket": b, **counts,
+                         "last": iso_ms(last), "buckets": [[iso_ms(g["bucket"]), g["people"], g["devices"],
+                                                            g["addresses"]] for g in got]})
+        if step.get("op") in ("record", "dismiss", "cleanup"):
+            step["open"] = [alert_json(a) for a in await db.get_open_type_alerts(50)]
+            step["drones"] = [[a["id"], a["mac"], a["rssi"]] for a in await db.get_open_drone_alerts(20)]
+        steps.append(step)
+    rows = await db.get_crowd_rows(datetime.fromtimestamp(start / 1000), datetime.fromtimestamp((t + 1000) / 1000))
+    return {"scenario": n, "start": start, "steps": steps,
+            "crowd_rows": sorted([m, round(ts * 1000), rssi, ty] for m, ts, rssi, ty in rows)}
+
+
 async def main() -> None:
     import bluewatch.db as db
 
@@ -754,6 +834,15 @@ async def main() -> None:
             await db.init_db()
             lines.append(json.dumps(await run_group_scenario(db, n, rng), sort_keys=True, ensure_ascii=False))
     (OUT / "store_config.jsonl").write_text("\n".join(lines) + "\n")
+
+    rng = random.Random(SEED + 6)
+    lines = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in range(ALERT_SCENARIOS):
+            db.DB_PATH = Path(tmp) / f"a{n}.db"
+            await db.init_db()
+            lines.append(json.dumps(await run_alert_scenario(db, n, pool, rng), sort_keys=True, ensure_ascii=False))
+    (OUT / "store_alerts.jsonl").write_text("\n".join(lines) + "\n")
 
 
 asyncio.run(main())

@@ -4,6 +4,7 @@
 #![warn(missing_docs)]
 
 pub mod adv;
+pub mod alert;
 pub mod device;
 mod device_type;
 pub mod live;
@@ -12,6 +13,7 @@ pub mod settings;
 mod time;
 
 pub use adv::AdvBlock;
+pub use alert::{AlertReason, CrowdCounts, CrowdRow, TypeAlert};
 pub use device::{
     Device, LinkMethod, LiveKind, LiveState, NotifyMode, Radio, Sighting, SightingBucket,
 };

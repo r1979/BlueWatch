@@ -648,6 +648,7 @@ Python is not patched. Parity tests exclude these explicitly.
 | D10 | device search text goes into `LIKE` unescaped, so `%` and `_` act as wildcards | `db.py:_build_device_query_filters`, `search_devices` | matched literally (`ESCAPE`) |
 | D11 | `search_devices` over a time range leaves devices with equal sighting counts in no defined order | `db.py:search_devices` | ties by address; the store exporter pins 2.1 to that |
 | D12 | groups nest to any depth, a group can be its own parent, and a taken name raises a bare `IntegrityError` | `db.py:create_group`, `update_group` | one level only, checked; `Invalid` errors |
+| D13 | open alerts with the same last-seen time come in no set order | `db.py:get_open_type_alerts` | ties by newest alert first |
 
 ---
 

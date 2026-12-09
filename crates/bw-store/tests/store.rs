@@ -14,9 +14,10 @@ use thiserror as _;
 use zeroize as _;
 
 use bw_decode::rpa::Irk;
-use bw_model::{DeviceGroup, Settings, UtcMs};
+use bw_model::{AlertReason, Confidence, CrowdCounts, DeviceGroup, Settings, UtcMs};
 use bw_store::{
-    DbKey, DeviceQuery, Error, NotifyEvent, NotifyOverride, Observation, Options, Result, Store,
+    AlertRule, DbKey, DeviceQuery, Error, NotifyEvent, NotifyOverride, Observation, Options,
+    Result, Store,
 };
 use rusqlite::params;
 
@@ -446,5 +447,52 @@ fn secrets_settings_and_group_rules() -> Result<()> {
         "subcategory promoted"
     );
     assert_eq!(s.group(top.id)?, None);
+    Ok(())
+}
+
+#[test]
+fn crowd_peaks_and_alert_groups() -> Result<()> {
+    let dir = tmp()?;
+    let s = Store::open(dir.path().join("p.db"), &key(11), Options::default())?;
+    let m = |v: i64| UtcMs::from_millis(v * 600_000);
+    let c = |people| CrowdCounts {
+        people,
+        devices: 1,
+        addresses: 1,
+    };
+    assert!(matches!(
+        s.save_crowd_bucket(7, m(0), c(1)),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(s.last_crowd_bucket(2), Err(Error::Invalid(_))));
+    assert_eq!(s.last_crowd_bucket(10)?, None);
+    for (at, p) in [(0, 3), (1, 5), (2, 1), (6, 2)] {
+        s.save_crowd_bucket(10, m(at), c(p))?;
+    }
+    s.save_crowd_bucket(5, m(3), c(99))?;
+    assert_eq!(s.peak_people(&[m(0), m(3), m(6), m(9)])?, vec![5, 0, 2]);
+    assert_eq!(s.peak_people(&[])?, Vec::<u64>::new());
+    assert_eq!(s.last_crowd_bucket(10)?, Some(m(6)));
+
+    let obs = Observation {
+        address: "00:11:22:33:44:55".into(),
+        ..Observation::default()
+    };
+    s.upsert_device(obs, m(1))?;
+    s.set_watched("00:11:22:33:44:55", true)?;
+    let g = s.create_group("Home", "", "", None)?;
+    s.set_device_group("00:11:22:33:44:55", Some(g.id))?;
+    let rule = AlertRule {
+        types: vec![],
+        min_confidence: Confidence::Low,
+        regap_ms: 300_000,
+    };
+    assert_eq!(s.record_type_alerts(&rule, m(0))?, 1);
+    assert_eq!(s.open_alerts_by_group()?, vec![(g.id, 1)]);
+    assert_eq!(s.alerts_since(m(2))?.len(), 0);
+    assert_eq!(
+        s.alerts_since(m(1))?.first().map(|a| a.reason),
+        Some(AlertReason::Watched)
+    );
     Ok(())
 }

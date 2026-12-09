@@ -133,16 +133,18 @@ CREATE TABLE irk_keys (
 
 -- Alerts that stay until dismissed, even after the device is gone.
 CREATE TABLE type_alerts (
-    id            INTEGER PRIMARY KEY,
-    device_id     INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    -- By address, not device id: an alert outlives a forgotten or pruned device.
+    address       TEXT    NOT NULL,
     device_type   TEXT,
     reason        TEXT    NOT NULL DEFAULT 'type' CHECK (reason IN ('type', 'watched')),
     first_ms      INTEGER NOT NULL,
     last_ms       INTEGER NOT NULL,
     dismissed_ms  INTEGER
 );
-CREATE INDEX idx_type_alerts_open ON type_alerts (device_id) WHERE dismissed_ms IS NULL;
-CREATE INDEX idx_type_alerts_last ON type_alerts (last_ms);
+CREATE INDEX idx_type_alerts_address ON type_alerts (address, id);
+CREATE INDEX idx_type_alerts_open ON type_alerts (last_ms) WHERE dismissed_ms IS NULL;
+CREATE INDEX idx_type_alerts_first ON type_alerts (first_ms);
 
 -- Settings --------------------------------------------------------------------------------
 
