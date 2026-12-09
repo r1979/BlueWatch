@@ -25,9 +25,10 @@ lint:
 deny:
     cargo deny --all-features check
 
-# Dependency direction, lint-table sync and TODO hygiene.
+# Dependency direction, core purity, lint-table sync and TODO hygiene.
 structure:
     python3 tools/rust/check_deps.py
+    python3 tools/rust/check_purity.py
     python3 tools/rust/check_lints.py
     tools/rust/check_todos.sh
 
