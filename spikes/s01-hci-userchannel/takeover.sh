@@ -80,7 +80,7 @@ unblock_rfkill() {  # sets RFKILL_WAS=1 if the dongle's hci was soft-blocked, th
 # ---------- helper runs ----------
 # start_helper IDX SECONDS LOGFILE -> sets HPID
 start_helper() {
-  "$HELPER" "$1" "$OUT/cap.pcapng" "$2" --stats=1 > "$3" 2>&1 &
+  "$HELPER" "$1" "${3%.log}.pcapng" "$2" --stats=1 > "$3" 2>&1 &
   HPID=$!
 }
 wait_scan_on() {  # wait up to $2 s for "scan on" in log $1; sets SCAN_ON_S

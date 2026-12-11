@@ -380,9 +380,16 @@ fn take_controller(mgmt: &Mgmt, index: u16) -> Res<OwnedFd> {
 /// takes it, verifies mgmt dropped it, and resets it. If the controller does not answer
 /// `HCI_Reset` after a successful bind, the socket is closed (the kernel re-registers the
 /// controller) and the whole sequence is retried, up to 3 times.
+/// Event codes no controller sends: 0x00 and the unassigned range above the last defined
+/// event (0x59 as of Core 6.0), except 0xff (vendor specific). Seeing one means the H4 stream
+/// is out of frame.
+fn impossible_event(ev: u8) -> bool {
+    ev == 0x00 || (0x5a..=0xfe).contains(&ev)
+}
+
 fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
     let mut pcap = Pcap::create(out)?;
-    for round in 1..=3 {
+    for round in 1..=5 {
         let t0 = Instant::now();
         loop {
             let list = mgmt.index_list()?;
@@ -407,6 +414,9 @@ fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
         // Diagnostic: is the controller still sending events from a previous owner (e.g. a scan
         // left running by a killed helper)?
         let (mut pending, mut pending_le) = (0u32, 0u32);
+        // Frame kinds seen: "h4type/event-code" for events, "h4type" otherwise.
+        let mut kinds: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+        let mut bad: Option<u8> = None;
         let drain_end = Instant::now() + Duration::from_millis(200);
         while Instant::now() < drain_end {
             if let Some(p) = read_packet(&hci.fd, Duration::from_millis(20))? {
@@ -415,9 +425,30 @@ fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
                 if p.get(1) == Some(&EVT_LE_META) {
                     pending_le = pending_le.saturating_add(1);
                 }
+                if let (Some(&H4_EVT), Some(&ev)) = (p.first(), p.get(1))
+                    && impossible_event(ev)
+                    && bad.is_none()
+                {
+                    bad = Some(ev);
+                }
+                let key = match (p.first(), p.get(1)) {
+                    (Some(&H4_EVT), Some(ev)) => format!("evt {ev:#04x}"),
+                    (Some(t), _) => format!("h4 {t:#04x} len {}", p.len()),
+                    (None, _) => "empty".to_string(),
+                };
+                let n = kinds.entry(key).or_insert(0);
+                *n = n.saturating_add(1);
             }
         }
-        log(&format!("before HCI_Reset: {pending} frames in 200 ms ({pending_le} LE Meta)"));
+        log(&format!("before HCI_Reset: {pending} frames in 200 ms ({pending_le} LE Meta) {kinds:?}"));
+        if let Some(ev) = bad {
+            // The stream is out of frame (we started reading mid-event); a Command Complete would
+            // be swallowed. Only reopening the channel resynchronises it.
+            log(&format!("stream out of frame (impossible event code {ev:#04x}); rebinding without HCI_Reset (round {round})"));
+            let Hci { pcap: p, .. } = hci;
+            pcap = p;
+            continue;
+        }
 
         // One HCI_Reset per bind. A controller that does not answer stays silent on this
         // socket (S01 run: retries never helped), so the fallback is closing and rebinding.
@@ -430,13 +461,13 @@ fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
             }
             Err(e) => log(&format!("controller unresponsive: {e} (round {round})")),
         }
-        if round < 3 {
+        if round < 5 {
             log(&format!("rebinding (round {round})"));
         }
         let Hci { pcap: p, .. } = hci;
         pcap = p;
     }
-    Err(format!("hci{index}: no working takeover in 3 rounds"))
+    Err(format!("hci{index}: no working takeover in 5 rounds"))
 }
 
 fn run() -> Res<()> {
