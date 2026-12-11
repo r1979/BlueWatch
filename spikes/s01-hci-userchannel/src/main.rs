@@ -51,6 +51,8 @@ const MGMT_EV_CMD_STATUS: u16 = 0x0002;
 const SCAN_INTERVAL: u16 = 0x0060;
 const SCAN_WINDOW: u16 = 0x0060;
 const SCAN_ENABLE_CHECK: Duration = Duration::from_secs(60);
+/// How long a freshly taken controller gets to answer `HCI_Reset` before it is rebound.
+const RESET_TIMEOUT: Duration = Duration::from_millis(100);
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -452,7 +454,9 @@ fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
 
         // One HCI_Reset per bind. A controller that does not answer stays silent on this
         // socket (S01 run: retries never helped), so the fallback is closing and rebinding.
-        match hci.cmd_t("HCI_Reset", OP_RESET, &[], Duration::from_secs(1)) {
+        // Normal reply on the USB-BT500: median 11.6 ms, max 22.1 ms in 130 resets (S01 run 4);
+        // an unanswered reset never arrived late.
+        match hci.cmd_t("HCI_Reset", OP_RESET, &[], RESET_TIMEOUT) {
             Ok(_) => {
                 if round > 1 {
                     log(&format!("HCI_Reset answered (round {round})"));
