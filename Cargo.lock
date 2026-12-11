@@ -81,19 +81,19 @@ dependencies = [
 
 [[package]]
 name = "bluewatch"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bluewatch-ear"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bluewatch-hci"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bluewatch-import"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 dependencies = [
  "bw-model",
  "bw-store",
@@ -137,31 +137,31 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "bw-anchor"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-app"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-auth"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-card"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-client"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-core"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-decode"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 dependencies = [
  "aes",
  "bw-model",
@@ -181,19 +181,19 @@ dependencies = [
 
 [[package]]
 name = "bw-evidence"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-hci"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-mesh"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-model"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 dependencies = [
  "proptest",
  "serde",
@@ -203,27 +203,27 @@ dependencies = [
 
 [[package]]
 name = "bw-net"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-radio-ble"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-radio-sdr"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-radio-wifi"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-server"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-store"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 dependencies = [
  "bw-decode",
  "bw-model",
@@ -245,11 +245,11 @@ dependencies = [
 
 [[package]]
 name = "bw-ui"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bw-ui-core"
-version = "3.31.0-alpha.0"
+version = "3.32.0-alpha.0"
 
 [[package]]
 name = "bytes"
