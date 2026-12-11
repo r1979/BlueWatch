@@ -2,7 +2,8 @@
 //!
 //! Every case of a ported fixture is run through the Rust port and must match 2.1, unless
 //! `tests/golden/exclusions.toml` lists it with a plan §11 issue. Fixtures whose module is not
-//! ported yet are only checked for shape; each port moves its file into `PORTED`.
+//! ported yet are only checked for shape; each port moves its file into `PORTED`. The
+//! classifier, Fast Pair, LoRaWAN and mesh fixtures are compared in `golden_decoders.rs`.
 #![expect(
     clippy::unwrap_used,
     clippy::panic,
@@ -15,8 +16,13 @@
 
 // Dependencies of the library or of other test targets; unused in this one.
 use aes as _;
+use ctr as _;
+use ed25519_dalek as _;
+use hmac as _;
 use proptest as _;
+use regex as _;
 use serde as _;
+use sha2 as _;
 use subtle as _;
 use thiserror as _;
 use zeroize::Zeroizing;
@@ -31,7 +37,7 @@ use std::path::PathBuf;
 /// Fixtures with a Rust port, compared case by case.
 const PORTED: &[&str] = &["rpa.jsonl", "advdecode.jsonl"];
 /// Fixtures still waiting for their port, with the minimum case count they must keep.
-const SHAPE_ONLY: &[(&str, usize)] = &[("classifier.jsonl", 2500)];
+const SHAPE_ONLY: &[(&str, usize)] = &[];
 
 fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")

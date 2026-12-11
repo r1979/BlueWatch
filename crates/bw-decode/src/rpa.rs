@@ -70,6 +70,12 @@ impl Irk {
         Self(*bytes)
     }
 
+    /// The key's bytes, for sealing at rest, wiped when the returned buffer is dropped.
+    #[must_use]
+    pub fn to_bytes(&self) -> Zeroizing<[u8; 16]> {
+        Zeroizing::new(self.0)
+    }
+
     /// The key as 32 lower-case hex digits, wiped when the returned string is dropped.
     #[must_use]
     pub fn to_hex(&self) -> Zeroizing<String> {

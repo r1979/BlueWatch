@@ -4,6 +4,13 @@
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
 mod adv;
+mod bytes;
+pub mod classify;
+mod companies;
+pub mod fastpair;
+pub mod lorawan;
+pub mod mesh;
+mod printable;
 mod py;
 mod rpa;
 mod sensor;

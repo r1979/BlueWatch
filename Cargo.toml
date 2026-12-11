@@ -5,7 +5,7 @@ members = ["crates/*", "bins/*"]
 exclude = ["spikes/*", "fuzz"]
 
 [workspace.package]
-version = "3.30.0-alpha.0"
+version = "3.31.0-alpha.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -46,6 +46,27 @@ subtle = "2"
 zeroize = { version = "1", features = ["derive"] }
 # Reads tests/golden/exclusions.toml in parity tests.
 toml = "1"
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+clap = { version = "4", default-features = false, features = [
+  "std",
+  "derive",
+  "help",
+  "usage",
+  "error-context",
+] }
+ctr = "0.10"
+ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
+getrandom = "0.4"
+hkdf = "0.13"
+hmac = "0.13"
+jiff = "1"
+r2d2 = "0.8"
+r2d2_sqlite = "0.38"
+refinery = { version = "0.10", default-features = false, features = ["rusqlite"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+tempfile = "3"
+sha2 = { version = "0.11", default-features = false }
 
 # Workspace lints (plan §12.1). bw-hci repeats this table with `unsafe_code = "allow"`;
 # tools/rust/check_lints.py keeps both in sync.

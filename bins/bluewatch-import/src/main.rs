@@ -1,16 +1,30 @@
-//! Importer from the Python 2.1 database to the v1 schema (removed in v3.3).
-//!
-//! Skeleton: prints its name and version. Functionality arrives in the phase that owns it
-//! (`RUST_PORT_PLAN.md` §14).
+//! `bluewatch-import`: one-time import of a Python 2.1 database (removed in v3.3).
 
 use std::io::Write as _;
+use std::process::ExitCode;
 
-fn main() -> std::io::Result<()> {
-    let mut out = std::io::stdout().lock();
-    writeln!(
-        out,
-        "{} {}",
-        env!("CARGO_PKG_NAME"),
-        env!("CARGO_PKG_VERSION")
-    )
+use bluewatch_import::{Args, ZoneClock, print_report, run};
+use clap::Parser as _;
+// The library's dependencies, which this binary reaches only through it.
+use {bw_model as _, bw_store as _, jiff as _, thiserror as _};
+#[cfg(test)]
+use {rusqlite as _, serde_json as _, tempfile as _};
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    let mut err = std::io::stderr().lock();
+    let result = ZoneClock::new(args.tz.as_deref()).and_then(|clock| {
+        let report = run(&args.source, &args.target, &args.key_file, &clock, &mut err)?;
+        print_report(&report, &mut std::io::stdout().lock())
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            // Nothing more can be done if stderr is gone too.
+            if writeln!(err, "bluewatch-import: {e}").is_err() {
+                return ExitCode::from(2);
+            }
+            ExitCode::FAILURE
+        }
+    }
 }

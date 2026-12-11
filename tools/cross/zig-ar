@@ -1,0 +1,3 @@
+#!/bin/sh
+# Archiver paired with tools/cross/zig-cc.
+exec zig ar "$@"

@@ -19,6 +19,21 @@ doc-valid-idents = [
   "..",
   "Leptos",
   "Tauri",
+  "BTHome",
+  "HomeKit",
+  "SmartTag",
+  "MiBeacon",
+  "SwitchBot",
+  "ThermoPro",
+  "CoreBluetooth",
+  "BodyWorn",
+  "AirDrop",
+  "AirPods",
+  "LoRa",
+  "DevAddr",
+  "NetID",
+  "NwkID",
+  "BlueWatch",
 ]
 
 # Appended to the root clippy.toml to form crates/<pure crate>/clippy.toml (check_purity.py

@@ -12,5 +12,17 @@ publish = false
 name = "bluewatch-import"
 path = "src/main.rs"
 
+[dependencies]
+bw-model.workspace = true
+bw-store.workspace = true
+clap.workspace = true
+jiff.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
 [lints]
 workspace = true

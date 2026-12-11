@@ -60,6 +60,8 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
         with:
           tool: just@1.59.0
+      - name: Install pinned Zig (C cross compiler for bundled SQLCipher/OpenSSL)
+        run: tools/cross/install-zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - run: just targets
 
   deny:
