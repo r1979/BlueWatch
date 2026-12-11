@@ -5,7 +5,7 @@
 //! `Read_Scan_Enable == 0x00` at start and every 60 s, and writes every H4 frame in both
 //! directions to pcapng `LINKTYPE_BLUETOOTH_HCI_H4_WITH_PHDR` (201).
 //!
-//! Usage: s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded]
+//! Usage: s01-hci-userchannel --list | s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS]
 //! Needs CAP_NET_ADMIN (run with sudo for the spike).
 //!
 //! Throwaway code: std + libc only, errors are strings, no tests.
@@ -268,11 +268,22 @@ impl Hci {
     /// Sends a command and waits for its Command Complete; returns the return parameters
     /// (status first). Fails on a non-zero status.
     fn cmd(&mut self, name: &str, opcode: u16, params: &[u8]) -> Res<Vec<u8>> {
+        self.cmd_t(name, opcode, params, Duration::from_secs(5))
+    }
+
+    /// Like `cmd`, with an explicit timeout. On timeout the error says how many frames
+    /// (and how many LE Meta events) arrived while waiting.
+    fn cmd_t(&mut self, name: &str, opcode: u16, params: &[u8], timeout: Duration) -> Res<Vec<u8>> {
         self.send(opcode, params)?;
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + timeout;
+        let (mut seen, mut le) = (0u32, 0u32);
         while Instant::now() < deadline {
-            let Some(p) = read_packet(&self.fd, Duration::from_millis(200))? else { continue };
+            let Some(p) = read_packet(&self.fd, Duration::from_millis(50))? else { continue };
             self.pcap.frame(true, &p)?;
+            seen = seen.saturating_add(1);
+            if p.get(1) == Some(&EVT_LE_META) {
+                le = le.saturating_add(1);
+            }
             match (p.first(), p.get(1)) {
                 (Some(&H4_EVT), Some(&EVT_CMD_COMPLETE)) if le16(&p, 4) == Some(opcode) => {
                     let rp = p.get(6..).unwrap_or_default().to_vec();
@@ -291,7 +302,7 @@ impl Hci {
                 _ => self.on_packet(&p),
             }
         }
-        Err(format!("{name}: no Command Complete within 5 s"))
+        Err(format!("{name}: no Command Complete within {timeout:?} ({seen} frames meanwhile, {le} LE Meta)"))
     }
 
     fn on_packet(&mut self, p: &[u8]) {
@@ -330,21 +341,32 @@ impl Hci {
 
 /// Binds the user channel; on EBUSY powers the controller off through mgmt and retries.
 fn take_controller(mgmt: &Mgmt, index: u16) -> Res<OwnedFd> {
-    for attempt in 1..=10 {
+    // Time budget, not an attempt count: with AutoEnable=true bluetoothd may be powering the
+    // controller on right now, and mgmt answers Set Powered off with Busy (0x0a) until that
+    // finishes. Back off from 100 ms to 1 s between attempts.
+    const BUDGET: Duration = Duration::from_secs(10);
+    let t0 = Instant::now();
+    let mut pause = Duration::from_millis(100);
+    let mut attempt = 0u32;
+    loop {
+        attempt = attempt.saturating_add(1);
         let fd = hci_socket()?;
         match hci_bind(&fd, index, HCI_CHANNEL_USER) {
             Ok(()) => {
-                log(&format!("user channel bound on hci{index} (attempt {attempt})"));
+                log(&format!("user channel bound on hci{index} (attempt {attempt}, {:?})", t0.elapsed()));
                 return Ok(fd);
             }
             Err(e) if e.raw_os_error() == Some(libc::EBUSY) => {
-                log(&format!("bind EBUSY (attempt {attempt}): powering hci{index} off via mgmt"));
-                match mgmt.cmd(MGMT_OP_SET_POWERED, index, &[0x00]) {
-                    Ok((0, _)) => {}
-                    Ok((st, _)) => log(&format!("mgmt Set Powered off: status {st:#04x}")),
-                    Err(e) => log(&format!("mgmt Set Powered off: {e}")),
+                if t0.elapsed() >= BUDGET {
+                    return Err(format!("hci{index}: still busy after {attempt} attempts in {:?}", t0.elapsed()));
                 }
-                std::thread::sleep(Duration::from_millis(200));
+                let st = match mgmt.cmd(MGMT_OP_SET_POWERED, index, &[0x00]) {
+                    Ok((st, _)) => format!("{st:#04x}"),
+                    Err(e) => e,
+                };
+                log(&format!("bind EBUSY (attempt {attempt}): mgmt Set Powered off -> {st}, retry in {pause:?}"));
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(Duration::from_secs(1));
             }
             Err(e) if e.raw_os_error() == Some(libc::ERFKILL) => {
                 return Err(format!("bind user channel hci{index}: ERFKILL, controller is rfkill-blocked"));
@@ -352,17 +374,89 @@ fn take_controller(mgmt: &Mgmt, index: u16) -> Res<OwnedFd> {
             Err(e) => return Err(format!("bind user channel hci{index}: {e}")),
         }
     }
-    Err(format!("hci{index}: still busy after 10 attempts"))
+}
+
+/// Waits until mgmt lists the controller (it may still be in setup, e.g. after a re-plug),
+/// takes it, verifies mgmt dropped it, and resets it. If the controller does not answer
+/// `HCI_Reset` after a successful bind, the socket is closed (the kernel re-registers the
+/// controller) and the whole sequence is retried, up to 3 times.
+fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
+    let mut pcap = Pcap::create(out)?;
+    for round in 1..=3 {
+        let t0 = Instant::now();
+        loop {
+            let list = mgmt.index_list()?;
+            if list.contains(&index) {
+                log(&format!("mgmt index list before: {list:?} (waited {:?})", t0.elapsed()));
+                break;
+            }
+            if t0.elapsed() > Duration::from_secs(15) {
+                return Err(format!("hci{index} not known to mgmt after 15 s (list {list:?})"));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let fd = take_controller(mgmt, index)?;
+        let after = mgmt.index_list()?;
+        log(&format!("mgmt index list after bind: {after:?}"));
+        if after.contains(&index) {
+            return Err(format!("hci{index} still listed by mgmt after bind"));
+        }
+        log(&format!("verified: hci{index} removed from mgmt (bluetoothd can no longer see it)"));
+        let mut hci = Hci { fd, pcap, stats: Stats::default() };
+
+        // Diagnostic: is the controller still sending events from a previous owner (e.g. a scan
+        // left running by a killed helper)?
+        let (mut pending, mut pending_le) = (0u32, 0u32);
+        let drain_end = Instant::now() + Duration::from_millis(200);
+        while Instant::now() < drain_end {
+            if let Some(p) = read_packet(&hci.fd, Duration::from_millis(20))? {
+                hci.pcap.frame(true, &p)?;
+                pending = pending.saturating_add(1);
+                if p.get(1) == Some(&EVT_LE_META) {
+                    pending_le = pending_le.saturating_add(1);
+                }
+            }
+        }
+        log(&format!("before HCI_Reset: {pending} frames in 200 ms ({pending_le} LE Meta)"));
+
+        // One HCI_Reset per bind. A controller that does not answer stays silent on this
+        // socket (S01 run: retries never helped), so the fallback is closing and rebinding.
+        match hci.cmd_t("HCI_Reset", OP_RESET, &[], Duration::from_secs(1)) {
+            Ok(_) => {
+                if round > 1 {
+                    log(&format!("HCI_Reset answered (round {round})"));
+                }
+                return Ok(hci);
+            }
+            Err(e) => log(&format!("controller unresponsive: {e} (round {round})")),
+        }
+        if round < 3 {
+            log(&format!("rebinding (round {round})"));
+        }
+        let Hci { pcap: p, .. } = hci;
+        pcap = p;
+    }
+    Err(format!("hci{index}: no working takeover in 3 rounds"))
 }
 
 fn run() -> Res<()> {
     let args: Vec<String> = std::env::args().collect();
-    let usage = "usage: s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded]";
+    if args.get(1).map(String::as_str) == Some("--list") {
+        // Prints the mgmt index list, one index per line (used by takeover.sh).
+        for i in Mgmt::open()?.index_list()? {
+            println!("{i}");
+        }
+        return Ok(());
+    }
+    let usage = "usage: s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS]";
     let index: u16 = args.get(1).and_then(|s| s.trim_start_matches("hci").parse().ok()).ok_or(usage)?;
     let out = args.get(2).ok_or(usage)?;
     let seconds: Option<u64> = args.get(3).and_then(|s| s.parse().ok());
     let force_legacy = args.iter().any(|a| a == "--legacy");
     let want_coded = args.iter().any(|a| a == "--coded");
+    let stats_every = Duration::from_secs(
+        args.iter().find_map(|a| a.strip_prefix("--stats=")?.parse().ok()).unwrap_or(10).max(1),
+    );
 
     // SAFETY: installing a handler that only stores to an atomic is async-signal-safe.
     unsafe {
@@ -371,23 +465,7 @@ fn run() -> Res<()> {
     }
 
     let mgmt = Mgmt::open()?;
-    let before = mgmt.index_list()?;
-    log(&format!("mgmt index list before: {before:?}"));
-    if !before.contains(&index) {
-        return Err(format!("hci{index} not known to mgmt"));
-    }
-
-    let fd = take_controller(&mgmt, index)?;
-    let after = mgmt.index_list()?;
-    log(&format!("mgmt index list after bind: {after:?}"));
-    if after.contains(&index) {
-        return Err(format!("hci{index} still listed by mgmt after bind"));
-    }
-    log(&format!("verified: hci{index} removed from mgmt (bluetoothd can no longer see it)"));
-
-    let mut hci = Hci { fd, pcap: Pcap::create(out)?, stats: Stats::default() };
-
-    hci.cmd("HCI_Reset", OP_RESET, &[])?;
+    let mut hci = take_and_reset(&mgmt, index, out)?;
     let v = hci.cmd("Read_Local_Version", OP_READ_LOCAL_VERSION, &[])?;
     let hci_ver = v.get(1).copied().unwrap_or(0);
     log(&format!("HCI version {hci_ver:#04x}, manufacturer {:#06x}", le16(&v, 5).unwrap_or(0)));
@@ -435,7 +513,7 @@ fn run() -> Res<()> {
 
     let start = Instant::now();
     let mut next_check = start + SCAN_ENABLE_CHECK;
-    let mut next_stats = start + Duration::from_secs(10);
+    let mut next_stats = start + stats_every;
     let mut result = Ok(());
     while !STOP.load(Ordering::SeqCst) && seconds.is_none_or(|s| start.elapsed() < Duration::from_secs(s)) {
         if let Some(p) = read_packet(&hci.fd, Duration::from_millis(500))? {
@@ -453,7 +531,7 @@ fn run() -> Res<()> {
             }
         }
         if now >= next_stats {
-            next_stats = now + Duration::from_secs(10);
+            next_stats = now + stats_every;
             let s = &hci.stats;
             log(&format!(
                 "events {} adv {} ext_adv {} scan_rsp {}",
