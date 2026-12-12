@@ -1,0 +1,12 @@
+[package]
+name = "s12-keyring"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "P0 spike S12: does a key in a kernel keyring survive a daemon restart, but not a reboot or a lock?"
+
+# Spike code, outside the product workspace (like spikes/s01-hci-userchannel).
+[workspace]
+
+[dependencies]
+libc = "=0.2.177"
