@@ -4,7 +4,7 @@ Spikes from `RUST_PORT_PLAN.md` §14 and §16. Each file has the setup, procedur
 
 | Spike | Topic | Needs hardware | Status |
 |---|---|---|---|
-| [S01](s01.md) | Evidence dongle ownership and passivity | yes | not run |
+| [S01](s01.md) | Evidence dongle ownership and passivity | yes | in progress (takeovers done on one dongle) |
 | [S02](s02.md) | TPM 2.0 on Raspberry Pi (SPI module) | yes | not run |
 | [S03](s03.md) | TPM on x86 and EK certificates | yes | not run |
 | [S04](s04.md) | OpenPGP cards with on-card key attestation | yes | not run |
