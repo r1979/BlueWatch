@@ -9,7 +9,7 @@
 # "replug" is a software re-enumeration, not a physical unplug: same port, same power.
 # A takeover passes when the helper exits 0 (or reached "scan on" for kill) and saw >= 1 report.
 #
-# Usage: sudo ./takeover.sh [-n N] [-d VID:PID] [-s kill,restart,replug] [-m false,true] [-o DIR]
+# Usage: sudo ./takeover.sh [-n N] [-d VID:PID] [-s kill,restart,replug] [-m false,true] [-o DIR] [-x "HELPER FLAGS"]
 # mgmt is queried through the helper (`--list`): btmgmt hangs when stdin is not a terminal.
 # Restores /etc/bluetooth/main.conf on exit. Results: DIR/results.csv and DIR/summary.txt.
 set -uo pipefail
@@ -21,11 +21,12 @@ MODES="false,true"
 OUT="./takeover-$(date +%Y%m%d-%H%M%S)"
 HELPER="$(dirname "$(readlink -f "$0")")/s01-hci-userchannel"
 CONF=/etc/bluetooth/main.conf
+XFLAGS=""
 
-while getopts "n:d:s:m:o:h:" o; do
+while getopts "n:d:s:m:o:h:x:" o; do
   case $o in
     n) N=$OPTARG ;; d) DEV=$OPTARG ;; s) SCENARIOS=$OPTARG ;; m) MODES=$OPTARG ;;
-    o) OUT=$OPTARG ;; h) HELPER=$OPTARG ;;
+    o) OUT=$OPTARG ;; h) HELPER=$OPTARG ;; x) XFLAGS=$OPTARG ;;
     *) sed -n '2,15p' "$0"; exit 2 ;;
   esac
 done
@@ -80,7 +81,8 @@ unblock_rfkill() {  # sets RFKILL_WAS=1 if the dongle's hci was soft-blocked, th
 # ---------- helper runs ----------
 # start_helper IDX SECONDS LOGFILE -> sets HPID
 start_helper() {
-  "$HELPER" "$1" "${3%.log}.pcapng" "$2" --stats=1 > "$3" 2>&1 &
+  # shellcheck disable=SC2086 # XFLAGS is a word list on purpose
+  "$HELPER" "$1" "${3%.log}.pcapng" "$2" --stats=1 $XFLAGS > "$3" 2>&1 &
   HPID=$!
 }
 wait_scan_on() {  # wait up to $2 s for "scan on" in log $1; sets SCAN_ON_S
@@ -96,7 +98,10 @@ reports_in() {  # last "adv A ext_adv E" in log -> A+E
   grep -oE "adv [0-9]+ ext_adv [0-9]+" "$1" | tail -1 | awk '{print $2 + $4}'
 }
 attempts_in() { grep -oE "attempt [0-9]+" "$1" | tail -1 | awk '{print $2}'; }
-rebinds() { local n; n=$(grep -c "rebinding" "$1"); [ "$n" -gt 0 ] && echo "rebinds=$n"; }
+rebinds() {
+  local n u; n=$(grep -c "rebinding" "$1"); u=$(grep -c "USB reset of" "$1")
+  [ "$n" -gt 0 ] && echo "rebinds=$n${u:+ usb_resets=$u}" | sed 's/ usb_resets=0$//'
+}
 
 record() {  # mode scenario iter result detail
   local r=${RESULT_REPORTS:-0}
@@ -120,8 +125,9 @@ one_kill() {  # mode iter
   sleep 2.5
   RESULT_REPORTS=$(reports_in "$l")
   kill -9 "$HPID"; wait "$HPID" 2>/dev/null
-  # the kernel re-registers the controller once the user channel closes
-  wait_mgmt "$idx" 15 || { record "$1" kill "$2" fail "not back in mgmt after kill"; return; }
+  # the kernel re-registers the controller once the user channel closes (a USB reset during
+  # the run may have given it a new index)
+  { wait_hci 15 && wait_mgmt "$HCI_IDX" 15; } || { record "$1" kill "$2" fail "not back in mgmt after kill"; return; }
   if [ "${RESULT_REPORTS:-0}" -gt 0 ]; then record "$1" kill "$2" pass "$(rebinds "$l")"
   else record "$1" kill "$2" fail "no reports before kill"; fi
 }
@@ -188,7 +194,7 @@ set_autoenable() {
   systemctl restart bluetooth; sleep 2
 }
 
-log "helper $HELPER, dongle $DEV, N=$N, scenarios $SCENARIOS, modes $MODES -> $OUT"
+log "helper $HELPER${XFLAGS:+ ($XFLAGS)}, dongle $DEV, N=$N, scenarios $SCENARIOS, modes $MODES -> $OUT"
 for mode in ${MODES//,/ }; do
   set_autoenable "$mode"
   log "AutoEnable=$mode"

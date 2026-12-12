@@ -5,7 +5,7 @@
 //! `Read_Scan_Enable == 0x00` at start and every 60 s, and writes every H4 frame in both
 //! directions to pcapng `LINKTYPE_BLUETOOTH_HCI_H4_WITH_PHDR` (201).
 //!
-//! Usage: s01-hci-userchannel --list | s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS]
+//! Usage: s01-hci-userchannel --list | s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS] [--usb-reset]
 //! Needs CAP_NET_ADMIN (run with sudo for the spike).
 //!
 //! Throwaway code: std + libc only, errors are strings, no tests.
@@ -389,7 +389,60 @@ fn impossible_event(ev: u8) -> bool {
     ev == 0x00 || (0x5a..=0xfe).contains(&ev)
 }
 
-fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
+/// `USBDEVFS_RESET` = `_IO('U', 20)`.
+const USBDEVFS_RESET: libc::Ioctl = 0x5514;
+
+/// Recovery alternative to close-and-rebind: reset the dongle's USB port while still holding the
+/// user channel, then close it. The kernel unregisters the controller (the driver's shutdown
+/// `HCI_Reset` fails at once on a disconnected device instead of timing out), re-probes it and
+/// registers it again, possibly under another index; that index is returned.
+fn usb_reset_controller(mgmt: &Mgmt, index: u16, fd: OwnedFd) -> Res<u16> {
+    let t0 = Instant::now();
+    let iface = std::fs::canonicalize(format!("/sys/class/bluetooth/hci{index}/device"))
+        .map_err(|e| format!("hci{index}: no sysfs device: {e}"))?;
+    let usbdev = iface.parent().ok_or("hci has no parent USB device")?.to_path_buf();
+    let read = |f: &str| -> Res<u32> {
+        std::fs::read_to_string(usbdev.join(f))
+            .map_err(|e| format!("{}: {e}", usbdev.join(f).display()))?
+            .trim()
+            .parse()
+            .map_err(|e| format!("{f}: {e}"))
+    };
+    let node = format!("/dev/bus/usb/{:03}/{:03}", read("busnum")?, read("devnum")?);
+    let c = std::ffi::CString::new(node.clone()).map_err(|e| e.to_string())?;
+    // SAFETY: c is a valid NUL-terminated path.
+    let ufd = unsafe { libc::open(c.as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC) };
+    if ufd < 0 {
+        return Err(errno(&format!("open {node}")));
+    }
+    // SAFETY: ufd is a fresh, valid descriptor not owned elsewhere.
+    let ufd = unsafe { OwnedFd::from_raw_fd(ufd) };
+    // SAFETY: USBDEVFS_RESET takes no argument; ufd is a usbfs device node.
+    let rc = unsafe { libc::ioctl(ufd.as_raw_fd(), USBDEVFS_RESET, 0) };
+    if rc < 0 {
+        return Err(errno(&format!("USBDEVFS_RESET {node}")));
+    }
+    drop(ufd);
+    drop(fd);
+    log(&format!("USB reset of {} ({node}) done in {:?}; waiting for the controller", usbdev.display(), t0.elapsed()));
+    // Wait for a controller on this USB port that mgmt lists. sysfs alone is not enough: during
+    // re-enumeration a short-lived hciN can appear and vanish again (S01: hci2 registered,
+    // failed its setup, and the dongle came back as hci1).
+    while t0.elapsed() < Duration::from_secs(15) {
+        for n in mgmt.index_list()? {
+            let dev = std::fs::canonicalize(format!("/sys/class/bluetooth/hci{n}/device"));
+            if dev.is_ok_and(|d| d.starts_with(&usbdev)) {
+                log(&format!("controller back as hci{n} after {:?}", t0.elapsed()));
+                return Ok(n);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Err(format!("{}: no controller 15 s after USB reset", usbdev.display()))
+}
+
+fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str, usb_reset: bool) -> Res<(Hci, u16)> {
+    let mut index = index;
     let mut pcap = Pcap::create(out)?;
     for round in 1..=5 {
         let t0 = Instant::now();
@@ -447,8 +500,11 @@ fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
             // The stream is out of frame (we started reading mid-event); a Command Complete would
             // be swallowed. Only reopening the channel resynchronises it.
             log(&format!("stream out of frame (impossible event code {ev:#04x}); rebinding without HCI_Reset (round {round})"));
-            let Hci { pcap: p, .. } = hci;
+            let Hci { fd, pcap: p, .. } = hci;
             pcap = p;
+            if usb_reset {
+                index = usb_reset_controller(mgmt, index, fd)?;
+            }
             continue;
         }
 
@@ -461,15 +517,18 @@ fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str) -> Res<Hci> {
                 if round > 1 {
                     log(&format!("HCI_Reset answered (round {round})"));
                 }
-                return Ok(hci);
+                return Ok((hci, index));
             }
             Err(e) => log(&format!("controller unresponsive: {e} (round {round})")),
         }
         if round < 5 {
             log(&format!("rebinding (round {round})"));
         }
-        let Hci { pcap: p, .. } = hci;
+        let Hci { fd, pcap: p, .. } = hci;
         pcap = p;
+        if usb_reset {
+            index = usb_reset_controller(mgmt, index, fd)?;
+        }
     }
     Err(format!("hci{index}: no working takeover in 5 rounds"))
 }
@@ -483,7 +542,7 @@ fn run() -> Res<()> {
         }
         return Ok(());
     }
-    let usage = "usage: s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS]";
+    let usage = "usage: s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS] [--usb-reset]";
     let index: u16 = args.get(1).and_then(|s| s.trim_start_matches("hci").parse().ok()).ok_or(usage)?;
     let out = args.get(2).ok_or(usage)?;
     let seconds: Option<u64> = args.get(3).and_then(|s| s.parse().ok());
@@ -500,7 +559,9 @@ fn run() -> Res<()> {
     }
 
     let mgmt = Mgmt::open()?;
-    let mut hci = take_and_reset(&mgmt, index, out)?;
+    let usb_reset = args.iter().any(|a| a == "--usb-reset");
+    let (mut hci, index) = take_and_reset(&mgmt, index, out, usb_reset)?;
+    log(&format!("controller ready as hci{index}"));
     let v = hci.cmd("Read_Local_Version", OP_READ_LOCAL_VERSION, &[])?;
     let hci_ver = v.get(1).copied().unwrap_or(0);
     log(&format!("HCI version {hci_ver:#04x}, manufacturer {:#06x}", le16(&v, 5).unwrap_or(0)));
