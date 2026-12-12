@@ -32,5 +32,6 @@ Every architectural choice is recorded here (plan §2.2). Changing a choice mean
 | [026](026.md) | Only bluewatch-hci links bw-hci | accepted |
 | [027](027.md) | Coverage floor for bw-model | accepted |
 | [028](028.md) | Valid range of UtcMs | accepted |
+| [029](029.md) | Coverage floors for bw-core and bw-radio-ble | accepted |
 
 D4 (nightly tooling depth: loom, mutation testing, iai, ZAP) is still open and has no ADR yet.

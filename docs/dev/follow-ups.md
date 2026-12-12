@@ -21,7 +21,9 @@ items from here when their trigger arrives; remove an item in the same commit th
 | Item | Trigger |
 | ---- | ------- |
 | Port `classifier`, moving it into `PORTED` in the golden test (extend its corpus first, as for advdecode) | next decoder work (largest parity risk) |
-| One end-to-end slice (adapter trait + fake → bw-decode → bw-store) to exercise dependency, purity and async rules on real code | first adapter/store work |
+| BLE ingest: never-store lists, live push (SSE), notifications, WiGLE vendor fallback, all still skipped by `bw_core::ingest_ble` | the daemon wiring in P3 |
+| OUI vendor registry behind `bw_core::Vendors` (2.1 downloads it at runtime: goes through the outbound policy) | the daemon wiring in P3 |
+| bluer implementation of `bw_radio_ble::AdvertisementSource` | first hardware run of monitor mode |
 | Redacted form for `BdAddr` in logs (e.g. `addr.redacted()`); `Debug` stays full by decision | before `tracing` lands |
 | Per-IRK cached AES key schedule in a resolver, with a benchmark against 2.1 | scan/resolve loop port |
 | Non-allocating `Serialize` for `BdAddr` | a high-rate serialization path |

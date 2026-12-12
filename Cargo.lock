@@ -81,19 +81,19 @@ dependencies = [
 
 [[package]]
 name = "bluewatch"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bluewatch-ear"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bluewatch-hci"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bluewatch-import"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 dependencies = [
  "bw-model",
  "bw-store",
@@ -137,31 +137,42 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "bw-anchor"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-app"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-auth"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-card"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-client"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-core"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
+dependencies = [
+ "bw-decode",
+ "bw-model",
+ "bw-radio-ble",
+ "bw-store",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "zeroize",
+]
 
 [[package]]
 name = "bw-decode"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 dependencies = [
  "aes",
  "bw-model",
@@ -181,19 +192,19 @@ dependencies = [
 
 [[package]]
 name = "bw-evidence"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-hci"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-mesh"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-model"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 dependencies = [
  "proptest",
  "serde",
@@ -203,27 +214,32 @@ dependencies = [
 
 [[package]]
 name = "bw-net"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-radio-ble"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
+dependencies = [
+ "bw-model",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "bw-radio-sdr"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-radio-wifi"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-server"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-store"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 dependencies = [
  "bw-decode",
  "bw-model",
@@ -245,11 +261,11 @@ dependencies = [
 
 [[package]]
 name = "bw-ui"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bw-ui-core"
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 
 [[package]]
 name = "bytes"
@@ -1548,6 +1564,27 @@ checksum = "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a"
 dependencies = [
  "displaydoc",
  "zerovec",
+]
+
+[[package]]
+name = "tokio"
+version = "1.54.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+dependencies = [
+ "pin-project-lite",
+ "tokio-macros",
+]
+
+[[package]]
+name = "tokio-macros"
+version = "2.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

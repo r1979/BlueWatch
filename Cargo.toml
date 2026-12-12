@@ -5,7 +5,7 @@ members = ["crates/*", "bins/*"]
 exclude = ["spikes/*", "fuzz"]
 
 [workspace.package]
-version = "3.29.0-alpha.0"
+version = "3.30.0-alpha.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -66,6 +66,9 @@ refinery = { version = "0.10", default-features = false, features = ["rusqlite"]
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 tempfile = "3"
+# Async runtime (ADR-002). Crates enable only the features they use; the runtime itself is
+# started in binaries and tests only (AGENTS.md B§5.7).
+tokio = { version = "1", default-features = false }
 sha2 = { version = "0.11", default-features = false }
 
 # Workspace lints (plan §12.1). bw-hci repeats this table with `unsafe_code = "allow"`;
