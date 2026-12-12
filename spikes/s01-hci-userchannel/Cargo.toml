@@ -1,0 +1,15 @@
+[package]
+name = "s01-hci-userchannel"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Throwaway P0 spike (docs/p0/s01.md): HCI user-channel takeover and passive LE capture,
+# prototype of `bluewatch-hci`. Not part of the workspace; no production code depends on it.
+[workspace]
+
+[dependencies]
+libc = "=0.2.177"
+
+[profile.release]
+strip = true

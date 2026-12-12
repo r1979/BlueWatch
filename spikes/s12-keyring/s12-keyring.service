@@ -1,0 +1,14 @@
+# S12: install with
+#   sudo cp s12-keyring.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl start s12-keyring
+# Change KEYRING below to "persistent" or "user" and restart to test each.
+[Unit]
+Description=BlueWatch spike S12: key survives a daemon restart
+
+[Service]
+User=ruggero
+Environment=KEYRING=user
+ExecStart=/home/ruggero/s12-keyring daemon ${KEYRING}
+KeyringMode=shared
+Restart=always
+RestartSec=1
