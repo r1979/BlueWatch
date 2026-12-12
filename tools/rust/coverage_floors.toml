@@ -12,3 +12,6 @@ bw-store = 80
 bw-ui-core = 80
 bw-anchor = 80
 bw-evidence = 80
+# ADR-029
+bw-core = 80
+bw-radio-ble = 80
