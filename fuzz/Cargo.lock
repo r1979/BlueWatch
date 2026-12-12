@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "bw-decode"
-version = "3.37.0-alpha.0"
+version = "3.38.0-alpha.0"
 dependencies = [
  "aes",
  "bw-model",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "bw-model"
-version = "3.37.0-alpha.0"
+version = "3.38.0-alpha.0"
 dependencies = [
  "serde",
  "serde_json",
