@@ -9,8 +9,12 @@
 # "replug" is a software re-enumeration, not a physical unplug: same port, same power.
 # A takeover passes when the helper exits 0 (or reached "scan on" for kill) and saw >= 1 report.
 #
-# Usage: sudo ./takeover.sh [-n N] [-d VID:PID] [-s kill,restart,replug] [-m false,true] [-o DIR] [-x "HELPER FLAGS"]
+# Usage: sudo ./takeover.sh [-n N] [-d VID:PID] [-s kill,restart,replug] [-m false,true] [-o DIR] [-x "HELPER FLAGS"] [-M MONITOR-ADDR]
 # mgmt is queried through the helper (`--list`): btmgmt hangs when stdin is not a terminal.
+# The helper is given the dongle as usb:VID:PID:SERIAL, not as an index.
+# With -M, every takeover also checks S01 step 7: while the helper holds the dongle, the monitor
+# adapter with that Bluetooth address is powered off and on again over D-Bus (found by address,
+# not by hciN); the iteration fails if that does not work or if bluez sees the dongle.
 # Restores /etc/bluetooth/main.conf on exit. Results: DIR/results.csv and DIR/summary.txt.
 set -uo pipefail
 
@@ -22,11 +26,12 @@ OUT="./takeover-$(date +%Y%m%d-%H%M%S)"
 HELPER="$(dirname "$(readlink -f "$0")")/s01-hci-userchannel"
 CONF=/etc/bluetooth/main.conf
 XFLAGS=""
+MONITOR=""
 
-while getopts "n:d:s:m:o:h:x:" o; do
+while getopts "n:d:s:m:o:h:x:M:" o; do
   case $o in
     n) N=$OPTARG ;; d) DEV=$OPTARG ;; s) SCENARIOS=$OPTARG ;; m) MODES=$OPTARG ;;
-    o) OUT=$OPTARG ;; h) HELPER=$OPTARG ;; x) XFLAGS=$OPTARG ;;
+    o) OUT=$OPTARG ;; h) HELPER=$OPTARG ;; x) XFLAGS=$OPTARG ;; M) MONITOR=$OPTARG ;;
     *) sed -n '2,15p' "$0"; exit 2 ;;
   esac
 done
@@ -78,11 +83,69 @@ unblock_rfkill() {  # sets RFKILL_WAS=1 if the dongle's hci was soft-blocked, th
   done
 }
 
+usb_sel() {  # usb:VID:PID[:SERIAL] of the dongle
+  local d s; d=$(usb_dev) || return 1
+  s=$(cat "$d/serial" 2>/dev/null)
+  echo "usb:$VID:$PID${s:+:$s}"
+}
+
+# ---------- monitor adapter (S01 step 7) ----------
+bz() { timeout 5 busctl --system "$@" < /dev/null; }
+adapter_path() {  # D-Bus path of the bluez adapter with address $1, waiting up to 10 s
+  local p a
+  for _ in $(seq 1 50); do
+    for p in $(bz tree --list org.bluez 2>/dev/null | grep -E '^/org/bluez/hci[0-9]+$'); do
+      a=$(bz get-property org.bluez "$p" org.bluez.Adapter1 Address 2>/dev/null | awk -F'"' '{print $2}')
+      [ "${a^^}" = "${1^^}" ] && { echo "$p"; return 0; }
+    done
+    sleep 0.2
+  done
+  return 1
+}
+dongle_in_bluez() {  # true if bluez lists an adapter on the dongle's current hci
+  local i; i=$(hci_index) || return 1
+  bz tree --list org.bluez 2>/dev/null | grep -qx "/org/bluez/hci$i"
+}
+# set_powered PATH true|false: retries for up to 3 s while bluez is busy (right after a bluetoothd
+# restart with AutoEnable=true it is still powering the adapter itself); sets SP_ERR, SP_TRIES
+set_powered() {
+  local i
+  for i in $(seq 1 30); do
+    if SP_ERR=$(bz set-property org.bluez "$1" org.bluez.Adapter1 Powered b "$2" 2>&1); then
+      SP_TRIES=$((SP_TRIES + i - 1)); return 0
+    fi
+    SP_ERR=${SP_ERR//,/;}
+    sleep 0.1
+  done
+  return 1
+}
+# monitor_check -> sets MON to "" (skipped), "mon=ok" or "mon=FAIL(...)"
+monitor_check() {
+  MON=; SP_TRIES=0; [ -n "$MONITOR" ] || return 0
+  local p v
+  p=$(adapter_path "$MONITOR") || { MON="mon=FAIL(no adapter $MONITOR in bluez)"; return; }
+  set_powered "$p" false || { MON="mon=FAIL(power off: $SP_ERR)"; return; }
+  set_powered "$p" true || { MON="mon=FAIL(power on: $SP_ERR)"; return; }
+  v=$(bz get-property org.bluez "$p" org.bluez.Adapter1 Powered 2>/dev/null)
+  [ "$v" = "b true" ] || { MON="mon=FAIL(Powered=$v)"; return; }
+  dongle_in_bluez && { MON="mon=FAIL(dongle visible to bluez)"; return; }
+  kill -0 "$HPID" 2>/dev/null || { MON="mon=FAIL(helper gone)"; return; }
+  MON="mon=ok"; [ "$SP_TRIES" -gt 0 ] && MON="mon=ok(busy_retries=$SP_TRIES)"
+}
+# finish ITER-ARGS... : record pass/fail taking MON into account
+pass_or_mon() {  # mode scenario iter detail
+  case $MON in
+    *FAIL*) record "$1" "$2" "$3" fail "$MON $4" ;;
+    *) record "$1" "$2" "$3" pass "${MON:+$MON }$4" ;;
+  esac
+}
+
 # ---------- helper runs ----------
-# start_helper IDX SECONDS LOGFILE -> sets HPID
+# start_helper IDX SECONDS LOGFILE -> sets HPID (IDX is only used when the USB selector fails)
 start_helper() {
+  local sel; sel=$(usb_sel) || sel=$1
   # shellcheck disable=SC2086 # XFLAGS is a word list on purpose
-  "$HELPER" "$1" "${3%.log}.pcapng" "$2" --stats=1 $XFLAGS > "$3" 2>&1 &
+  "$HELPER" "$sel" "${3%.log}.pcapng" "$2" --stats=1 $XFLAGS > "$3" 2>&1 &
   HPID=$!
 }
 wait_scan_on() {  # wait up to $2 s for "scan on" in log $1; sets SCAN_ON_S
@@ -112,7 +175,7 @@ record() {  # mode scenario iter result detail
 # ---------- scenarios ----------
 one_kill() {  # mode iter
   local idx l="$OUT/h-$1-kill-$2.log"
-  BIND_ATT= SCAN_ON_S= RESULT_REPORTS=0 RFKILL_WAS=0 REAPPEAR=
+  BIND_ATT= SCAN_ON_S= RESULT_REPORTS=0 RFKILL_WAS=0 REAPPEAR= MON=
   wait_hci 15 || { record "$1" kill "$2" fail "dongle hci did not appear"; return; }
   idx=$HCI_IDX
   unblock_rfkill "$idx"
@@ -122,23 +185,24 @@ one_kill() {  # mode iter
     record "$1" kill "$2" fail "$(grep -m1 error: "$l" || echo 'no scan on within 10 s')"; return
   fi
   BIND_ATT=$(attempts_in "$l")
-  sleep 2.5
+  monitor_check
+  sleep 1
   RESULT_REPORTS=$(reports_in "$l")
   kill -9 "$HPID"; wait "$HPID" 2>/dev/null
   # the kernel re-registers the controller once the user channel closes (a USB reset during
   # the run may have given it a new index)
   { wait_hci 15 && wait_mgmt "$HCI_IDX" 15; } || { record "$1" kill "$2" fail "not back in mgmt after kill"; return; }
-  if [ "${RESULT_REPORTS:-0}" -gt 0 ]; then record "$1" kill "$2" pass "$(rebinds "$l")"
+  if [ "${RESULT_REPORTS:-0}" -gt 0 ]; then pass_or_mon "$1" kill "$2" "$(rebinds "$l")"
   else record "$1" kill "$2" fail "no reports before kill"; fi
 }
 
 one_restart() {
   local idx l="$OUT/h-$1-restart-$2.log" before after
-  BIND_ATT= SCAN_ON_S= RESULT_REPORTS=0 RFKILL_WAS=0 REAPPEAR=
+  BIND_ATT= SCAN_ON_S= RESULT_REPORTS=0 RFKILL_WAS=0 REAPPEAR= MON=
   wait_hci 15 || { record "$1" restart "$2" fail "dongle hci did not appear"; return; }
   idx=$HCI_IDX
   unblock_rfkill "$idx"
-  start_helper "$idx" 8 "$l"
+  start_helper "$idx" 12 "$l"
   if ! wait_scan_on "$l" 10; then
     wait "$HPID" 2>/dev/null; BIND_ATT=$(attempts_in "$l")
     record "$1" restart "$2" fail "$(grep -m1 error: "$l" || echo 'no scan on within 10 s')"; return
@@ -147,6 +211,7 @@ one_restart() {
   sleep 1.5
   before=$(reports_in "$l"); before=${before:-0}
   systemctl restart bluetooth
+  monitor_check
   wait "$HPID"; local rc=$?
   after=$(reports_in "$l"); after=${after:-0}
   RESULT_REPORTS=$after
@@ -154,24 +219,25 @@ one_restart() {
     record "$1" restart "$2" fail "helper exit $rc: $(grep -m1 error: "$l")"
   elif [ "$after" -le "$before" ]; then
     record "$1" restart "$2" fail "no reports after bluetoothd restart ($before -> $after)"
-  else record "$1" restart "$2" pass "$(rebinds "$l")"; fi
+  else pass_or_mon "$1" restart "$2" "$(rebinds "$l")"; fi
   wait_mgmt "$idx" 15 || log "warn: hci$idx not back in mgmt after restart run"
 }
 
 one_replug() {
   local idx d l="$OUT/h-$1-replug-$2.log"
-  BIND_ATT= SCAN_ON_S= RESULT_REPORTS=0 RFKILL_WAS=0 REAPPEAR=
+  BIND_ATT= SCAN_ON_S= RESULT_REPORTS=0 RFKILL_WAS=0 REAPPEAR= MON=
   d=$(usb_dev) || { record "$1" replug "$2" fail "dongle not on USB"; return; }
   echo 0 > "$d/authorized"; sleep 1; echo 1 > "$d/authorized"
   wait_hci 15 || { record "$1" replug "$2" fail "hci did not appear after re-enumeration"; return; }
   idx=$HCI_IDX
   unblock_rfkill "$idx"
   # start at once: races bluetoothd (and, with AutoEnable=true, its power-on)
-  start_helper "$idx" 4 "$l"
+  start_helper "$idx" 8 "$l"
+  MON=; wait_scan_on "$l" 10 && monitor_check
   wait "$HPID"; local rc=$?
   BIND_ATT=$(attempts_in "$l"); SCAN_ON_S=; RESULT_REPORTS=$(reports_in "$l")
   if [ "$rc" != 0 ]; then record "$1" replug "$2" fail "helper exit $rc: $(grep -m1 error: "$l")"
-  elif [ "${RESULT_REPORTS:-0}" -gt 0 ]; then record "$1" replug "$2" pass "$(rebinds "$l")"
+  elif [ "${RESULT_REPORTS:-0}" -gt 0 ]; then pass_or_mon "$1" replug "$2" "$(rebinds "$l")"
   else record "$1" replug "$2" fail "no reports"; fi
   wait_mgmt "$idx" 15 || log "warn: hci$idx not back in mgmt after replug run"
 }
@@ -192,9 +258,10 @@ set_autoenable() {
   sed -i "/^\[Policy\]/a AutoEnable=$1" "$CONF"
   grep -q "^AutoEnable=$1" "$CONF" || { log "could not set AutoEnable in $CONF"; exit 1; }
   systemctl restart bluetooth; sleep 2
+  log "bluetoothd $(systemctl show bluetooth -p ActiveEnterTimestamp --value), $CONF mtime $(stat -c %y "$CONF")"
 }
 
-log "helper $HELPER${XFLAGS:+ ($XFLAGS)}, dongle $DEV, N=$N, scenarios $SCENARIOS, modes $MODES -> $OUT"
+log "helper $HELPER${XFLAGS:+ ($XFLAGS)}, dongle $DEV ($(usb_sel)), monitor ${MONITOR:-none}, N=$N, scenarios $SCENARIOS, modes $MODES -> $OUT"
 for mode in ${MODES//,/ }; do
   set_autoenable "$mode"
   log "AutoEnable=$mode"
@@ -205,7 +272,7 @@ for mode in ${MODES//,/ }; do
 done
 
 {
-  echo "mode scenario pass/total  rfkill-unblocks  bind-on-attempt-1  runs-with-rebind"
-  awk -F, 'NR>1 { k=$1" "$2; t[k]++; if ($4=="pass") p[k]++; if ($8==1) r[k]++; if ($5==1) a[k]++; if ($10 ~ /rebinds=/) b[k]++ }
-           END { for (k in t) printf "%s %d/%d %d %d %d\n", k, p[k], t[k], r[k], a[k], b[k] }' "$CSV" | sort
+  echo "mode scenario pass/total  rfkill-unblocks  bind-on-attempt-1  runs-with-rebind  monitor-ok"
+  awk -F, 'NR>1 { k=$1" "$2; t[k]++; if ($4=="pass") p[k]++; if ($8==1) r[k]++; if ($5==1) a[k]++; if ($10 ~ /rebinds=/) b[k]++; if ($10 ~ /mon=ok/) m[k]++ }
+           END { for (k in t) printf "%s %d/%d %d %d %d %d\n", k, p[k], t[k], r[k], a[k], b[k], m[k] }' "$CSV" | sort
 } | tee "$OUT/summary.txt"

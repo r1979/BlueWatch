@@ -5,7 +5,7 @@
 //! `Read_Scan_Enable == 0x00` at start and every 60 s, and writes every H4 frame in both
 //! directions to pcapng `LINKTYPE_BLUETOOTH_HCI_H4_WITH_PHDR` (201).
 //!
-//! Usage: s01-hci-userchannel --list | s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS] [--usb-reset]
+//! Usage: s01-hci-userchannel --list | s01-hci-userchannel <hci-index | usb:VID:PID[:SERIAL]> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS] [--usb-reset]
 //! Needs CAP_NET_ADMIN (run with sudo for the spike).
 //!
 //! Throwaway code: std + libc only, errors are strings, no tests.
@@ -533,6 +533,40 @@ fn take_and_reset(mgmt: &Mgmt, index: u16, out: &str, usb_reset: bool) -> Res<(H
     Err(format!("hci{index}: no working takeover in 5 rounds"))
 }
 
+/// Finds the hciN of a USB dongle by `VID:PID[:SERIAL]` (hex IDs as in sysfs), waiting up to
+/// 15 s for it to appear. Selecting by USB identity instead of index keeps the helper on the
+/// right dongle when indexes move (USB reset, replug, a second adapter).
+fn wait_usb_hci(sel: &str) -> Res<u16> {
+    let mut parts = sel.split(':');
+    let (Some(vid), Some(pid)) = (parts.next(), parts.next()) else {
+        return Err(format!("bad USB selector {sel:?}, want VID:PID[:SERIAL]"));
+    };
+    let serial = parts.next();
+    let attr = |d: &std::path::Path, f: &str| std::fs::read_to_string(d.join(f)).ok().map(|v| v.trim().to_owned());
+    let t0 = Instant::now();
+    loop {
+        if let Ok(dir) = std::fs::read_dir("/sys/class/bluetooth") {
+            for e in dir.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let Some(n) = name.strip_prefix("hci").and_then(|n| n.parse::<u16>().ok()) else { continue };
+                let Ok(iface) = std::fs::canonicalize(e.path().join("device")) else { continue };
+                let Some(usb) = iface.parent() else { continue };
+                if attr(usb, "idVendor").as_deref() == Some(vid)
+                    && attr(usb, "idProduct").as_deref() == Some(pid)
+                    && serial.is_none_or(|s| attr(usb, "serial").as_deref() == Some(s))
+                {
+                    log(&format!("USB {sel} is hci{n} ({}, waited {:?})", usb.display(), t0.elapsed()));
+                    return Ok(n);
+                }
+            }
+        }
+        if t0.elapsed() > Duration::from_secs(15) {
+            return Err(format!("no Bluetooth controller for USB {sel} after 15 s"));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 fn run() -> Res<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--list") {
@@ -542,8 +576,8 @@ fn run() -> Res<()> {
         }
         return Ok(());
     }
-    let usage = "usage: s01-hci-userchannel <hci-index> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS] [--usb-reset]";
-    let index: u16 = args.get(1).and_then(|s| s.trim_start_matches("hci").parse().ok()).ok_or(usage)?;
+    let usage = "usage: s01-hci-userchannel <hci-index | usb:VID:PID[:SERIAL]> <out.pcapng> [seconds] [--legacy] [--coded] [--stats=SECS] [--usb-reset]";
+    let target = args.get(1).ok_or(usage)?;
     let out = args.get(2).ok_or(usage)?;
     let seconds: Option<u64> = args.get(3).and_then(|s| s.parse().ok());
     let force_legacy = args.iter().any(|a| a == "--legacy");
@@ -559,6 +593,10 @@ fn run() -> Res<()> {
     }
 
     let mgmt = Mgmt::open()?;
+    let index = match target.strip_prefix("usb:") {
+        Some(sel) => wait_usb_hci(sel)?,
+        None => target.trim_start_matches("hci").parse().map_err(|_| usage)?,
+    };
     let usb_reset = args.iter().any(|a| a == "--usb-reset");
     let (mut hci, index) = take_and_reset(&mgmt, index, out, usb_reset)?;
     log(&format!("controller ready as hci{index}"));
